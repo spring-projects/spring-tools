@@ -283,6 +283,8 @@ Nested JSON matching the VSCode `boot-java` / `spring-boot` configuration struct
 
 **Spring Modulith project tracking** is enabled by default, matching VS Code and Eclipse. The language server derives module metadata from compiled classes, so build the project before expecting `MODULITH_TYPE_REF_VIOLATION` diagnostics. Set `boot-java.modulith-project-tracking=false` to disable tracking and its class-file listeners.
 
+**Kotlin support** is on by default: the Kotlin sources of the project (in `src/main/kotlin` and the other source folders of the build) are indexed like the Java ones, so their beans, injection points, request mappings, configuration properties and stereotypes show up in the tools. Diagnostics are not reported for Kotlin sources yet. A project without Kotlin sources pays for one walk of its source folders per indexing, no Kotlin parser is set up. Switch it off with `boot-java.kotlin-support.on=false`.
+
 The full list of available categories, problem codes and parameters is embedded in the language server JAR as `problem-types.json` (inside the nested `spring-boot-language-server-*.jar`). They are the same keys used in the VSCode extension's settings, so the `boot-java.*` / `spring-boot.*` entries of `vscode-extensions/vscode-spring-boot/package.json` double as a reference.
 
 Restart the host or reconnect the `spring-tools-mcp` server to load updated settings.

@@ -10,7 +10,7 @@
  *     Broadcom - initial API and implementation
  *******************************************************************************/
 
-// Verifies the Claude plugin explanation playbooks against the language server's
+// Verifies the agent plugin explanation playbooks against the language server's
 // diagnostic codes: coverage (code <-> file), structure, cross-references, the
 // coverage table in research-notes and, on request, that every documentation
 // link resolves.
@@ -39,6 +39,15 @@ export const TODO_FILE = 'agent-plugins/research-notes/TODO_quickfixes.md';
 const DOC_LINK = /https:\/\/(?:docs\.spring\.io|spring\.io|github\.com\/spring-projects)\//;
 const URL_PATTERN = /https?:\/\/[^\s)>\]"'`]+/g;
 const CROSS_REF = /`([A-Z][A-Z0-9_]{3,})`/g;
+const DIAGNOSTIC_REFERENCE_BEFORE = [
+    /\b(?:see(?:\s+also)?|refers\s+to)\s*$/i,
+    /\b(?:related\s+)?(?:diagnostic\s+)?(?:code|check|hint)s?\s*[:,]?\s*$/i,
+    /\b(?:reported|covered|handled)(?:\s+\w+){0,3}\s+(?:as|by|under)\s*$/i,
+    /\b(?:counterpart|equivalent)s?\b[^.;!?]{0,50}\b(?:is|are)\s*$/i,
+    /\bcheck\s+exists\b[^.;!?]{0,50}\bas\s*$/i,
+];
+const DIAGNOSTIC_REFERENCE_AFTER = /^\s+(?:(?:check|diagnostic|hint)\b|(?:is\s+)?reported\b)/i;
+const REFERENCE_LIST_SEPARATOR = /^(?:\s*(?:,|\/|\band\b|\bor\b)\s*)+$/;
 const LINK_HOSTS = new Set(['docs.spring.io', 'spring.io', 'enterprise.spring.io', 'github.com', 'docs.oracle.com', 'openjdk.org', 'yaml.org', 'raw.githubusercontent.com']);
 
 function walk(dir, predicate, out = []) {
@@ -97,6 +106,24 @@ export function collectPlaybooks(root) {
     return readdirSync(dir).filter((n) => n.endsWith('.md')).map((n) => n.slice(0, -3)).sort();
 }
 
+function diagnosticReferenceMatches(text) {
+    const references = [];
+    let previous;
+    for (const match of text.matchAll(CROSS_REF)) {
+        const lineStart = text.lastIndexOf('\n', match.index - 1) + 1;
+        const before = text.slice(lineStart, match.index);
+        const after = text.slice(match.index + match[0].length);
+        const followsReference = previous?.diagnostic
+            && REFERENCE_LIST_SEPARATOR.test(text.slice(previous.end, match.index));
+        const diagnostic = followsReference
+            || DIAGNOSTIC_REFERENCE_BEFORE.some((pattern) => pattern.test(before))
+            || DIAGNOSTIC_REFERENCE_AFTER.test(after);
+        references.push({ code: match[1], diagnostic });
+        previous = { end: match.index + match[0].length, diagnostic };
+    }
+    return references;
+}
+
 /** Structural rules for one playbook; returns human readable error strings. */
 export function checkPlaybook(code, text, knownCodes, playbooks) {
     const errors = [];
@@ -119,10 +146,13 @@ export function checkPlaybook(code, text, knownCodes, playbooks) {
     if (/(^|\s)(TODO|FIXME)\s*:|[[(<](TODO|TBD|FIXME)[\])>]|\bTBD\b/m.test(prose)) {
         errors.push(`${code}: contains placeholder text (TODO:/TBD/FIXME:) outside code spans`);
     }
-    for (const match of text.matchAll(CROSS_REF)) {
-        const ref = match[1];
+    const referenceText = text.replace(/```[\s\S]*?```/g, '');
+    for (const reference of diagnosticReferenceMatches(referenceText)) {
+        const ref = reference.code;
         if (ref !== code && knownCodes.has(ref) && !playbooks.has(ref)) {
             errors.push(`${code}: references code ${ref} which has no playbook`);
+        } else if (ref !== code && !knownCodes.has(ref) && reference.diagnostic) {
+            errors.push(`${code}: references unknown diagnostic code ${ref}`);
         }
     }
     return errors;

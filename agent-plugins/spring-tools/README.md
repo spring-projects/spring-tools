@@ -78,6 +78,16 @@ Then, ask Claude a test query to verify the MCP integration. For example:
 
 Claude calls the `getProjectDiagnostics` MCP tool and summarizes the exact Spring Boot warnings and quick fixes it reports. Note that the MCP server is available within a few seconds, but the project itself only shows up in `getProjectList` once the language server has resolved the Maven/Gradle project model - a few seconds with a warm dependency cache, up to a couple of minutes on a cold one. The `validate` skill retries `getProjectList` while the list is still empty.
 
+#### Verify quick fixes
+
+Use a disposable Spring Boot project so that you can inspect and revert the edits. For a repeatable fixture with known Spring diagnostics, use a copy of `headless-services/spring-boot-language-server/src/test/resources/test-projects/sf7-validation` from this repository and keep a second, pristine copy for comparison. From the disposable fixture directory, start your agent interactively with `SPRING_TOOLS_LS_JAR` set to the absolute path of the locally built JAR, as described in [Local Testing](#5-local-testing).
+
+1. Ask the agent to call `getProjectList` and then `getProjectDiagnostics` for the fixture's `projectName`, without editing anything. Record the diagnostic code, file path, text range and message that you want to fix.
+2. Ask the agent to use the `quickfix` skill with that exact code, file and range, and to apply one appropriate fix. In Claude Code you can also invoke `/spring-tools:quickfix <CODE> <file_path> <range>` directly. If the playbook offers multiple fixes and the appropriate choice is unclear, choose one explicitly before letting the agent edit.
+3. Inspect the resulting source diff, for example with `diff -ru <pristine-copy> <edited-copy>`, and run the project's relevant compilation or tests. The edit should be limited to the intended fix and the project should still build.
+4. Ask the agent to call `getProjectDiagnostics` again for the same `projectName`, without applying any more fixes. Locate the edited declaration or property in the updated file and confirm that the original diagnostic no longer applies there, even if its line number changed. Review any remaining or newly reported diagnostics. The watcher normally indexes an edit within a second; retry after a short wait if the old finding is still present.
+5. Restore the disposable project after the check. Verifying only the playbook text or the initial diagnostic is not enough: a successful verification applies the source edit and confirms the follow-up diagnostic result.
+
 The published marketplace URLs retain the historical `claude-plugins` path for compatibility. The shared plugin source lives under `agent-plugins/` in this repository.
 
 ### 5. Local Testing

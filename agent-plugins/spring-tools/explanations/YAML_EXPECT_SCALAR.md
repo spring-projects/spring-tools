@@ -27,6 +27,8 @@ server:
 ```yaml
 server:
   port: 8080
+  http2:
+    port: 8080
 ```
 
 **Fix 2: Flatten a mapping key into the normal key/value structure**

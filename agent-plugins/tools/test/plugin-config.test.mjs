@@ -40,6 +40,7 @@ import {
     checkOpenCodeConfig,
     checkSkill,
     collectMcpTools,
+    parseAllowedTools,
     parseFrontMatter,
     skillToolNames,
     uncoveredTools,
@@ -127,7 +128,7 @@ test('the analysis skills grant exactly the tools their body walks through', () 
     }
     // Skills that ask questions of the index must not be allowed to change files.
     for (const skill of ['beans', 'endpoints', 'architecture', 'spring-versions', 'project-info']) {
-        const allowed = parseFrontMatter(skillText(skill))['allowed-tools'];
+        const allowed = parseAllowedTools(parseFrontMatter(skillText(skill))['allowed-tools']);
         assert.ok(!allowed.some((rule) => /^(Edit|Write|Bash|NotebookEdit)\b/.test(rule)), `${skill} must stay read-only`);
     }
 });
@@ -210,22 +211,24 @@ test('eval staging combines the plugin and its external cases without changing t
 test('the quickfix skill reads explanations by diagnostic code and may look up the Spring Boot version', () => {
     const text = readFileSync(join(pluginDir, 'skills', 'quickfix', 'SKILL.md'), 'utf8');
     const front = parseFrontMatter(text);
-    assert.deepEqual(front.arguments, ['code', 'file', 'range']);
+    assert.equal(front.arguments, undefined);
+    assert.equal(front['argument-hint'], undefined);
     assert.ok(text.includes('${CLAUDE_PLUGIN_ROOT}/explanations/<CODE>.md'));
     assert.ok(text.includes('`../../explanations/<CODE>.md` relative to this skill directory'));
     assert.ok(!/\$ARGUMENTS\[/.test(text), 'quickfix should use the named placeholders only');
-    assert.ok(front['allowed-tools'].includes(`${SCOPED_TOOL_PREFIX}getSpringBootVersion`));
+    assert.ok(parseAllowedTools(front['allowed-tools']).includes(`${SCOPED_TOOL_PREFIX}getSpringBootVersion`));
 });
 
 test('the validate skill pre-approves quickfix invocations that carry arguments', () => {
     const front = parseFrontMatter(readFileSync(join(pluginDir, 'skills', 'validate', 'SKILL.md'), 'utf8'));
-    assert.ok(front['allowed-tools'].includes('Skill(spring-tools:quickfix *)'));
-    assert.ok(!front['allowed-tools'].includes('Skill(spring-tools:quickfix)'), 'the exact-match form only covers an argument-less call');
+    const allowed = parseAllowedTools(front['allowed-tools']);
+    assert.ok(allowed.includes('Skill(spring-tools:quickfix *)'));
+    assert.ok(!allowed.includes('Skill(spring-tools:quickfix)'), 'the exact-match form only covers an argument-less call');
 });
 
 test('the create-spring-boot-project skill only grants the start.spring.io lookup and registers the new project', () => {
     const text = readFileSync(join(pluginDir, 'skills', 'create-spring-boot-project', 'SKILL.md'), 'utf8');
-    const allowed = parseFrontMatter(text)['allowed-tools'];
+    const allowed = parseAllowedTools(parseFrontMatter(text)['allowed-tools']);
     assert.ok(allowed.includes('Bash(curl -sS https://start.spring.io)'));
     assert.ok(!allowed.some((rule) => /^Bash\(curl -sS \*\)$/.test(rule)), 'no blanket curl grant');
     assert.ok(text.includes('curl -sS https://start.spring.io | grep'), 'the body must use exactly the granted lookup command');
@@ -327,6 +330,79 @@ test('negative control: a skill with an unscoped or unknown tool and a wrong nam
     assert.match(errors.join('\n'), /skill reference 'Skill\(spring-tools:nope\)' points to a missing skill/);
     assert.match(errors.join('\n'), /skill reference 'Skill\(quickfix\)' must look like/);
     assert.match(errors.join('\n'), /body mentions MCP tool 'getDiagnostics' which does not exist/);
+});
+
+test('Agent Skills allowed-tools uses portable fields and space-separated parenthesized rules', () => {
+    const allowedTools = `Read Bash(echo "hello world" && printf done) Skill(spring-tools:quickfix *) ${SCOPED_TOOL_PREFIX}getProjectList`;
+    const text = `---
+name: portable-example
+description: A portable skill used to verify the Agent Skills front matter contract.
+license: EPL-1.0
+compatibility: Requires the Spring Tools MCP server.
+metadata:
+  owner: spring-tools
+allowed-tools: ${allowedTools}
+---
+
+Use the project list.
+`;
+    assert.deepEqual(parseAllowedTools(allowedTools), [
+        'Read',
+        'Bash(echo "hello world" && printf done)',
+        'Skill(spring-tools:quickfix *)',
+        `${SCOPED_TOOL_PREFIX}getProjectList`,
+    ]);
+    assert.deepEqual(checkSkill('portable-example', text, tools, ['portable-example', 'quickfix']), []);
+    assert.deepEqual(skillToolNames(text), ['getProjectList']);
+});
+
+test('negative control: Agent Skills sequences, comma separators and unknown front matter are rejected', () => {
+    const portable = `---
+name: portable-example
+description: A portable skill used to verify invalid front matter forms.
+allowed-tools: Read Skill(spring-tools:quickfix *)
+---
+`;
+    for (const allowedTools of ['allowed-tools:\n  - Read\n  - Skill(spring-tools:quickfix *)', 'allowed-tools: [Read, Skill(spring-tools:quickfix *)]']) {
+        const text = portable.replace('allowed-tools: Read Skill(spring-tools:quickfix *)', allowedTools);
+        assert.match(checkSkill('portable-example', text, tools, ['portable-example', 'quickfix']).join('\n'), /space-separated string, not a YAML sequence/);
+    }
+    assert.throws(() => parseAllowedTools('Read, Glob'), /separated by spaces, not commas/);
+
+    const unknownFields = portable.replace('allowed-tools:', 'arguments: [code]\nargument-hint: diagnostic\nallowed-tools:');
+    const errors = checkSkill('portable-example', unknownFields, tools, ['portable-example', 'quickfix']).join('\n');
+    assert.match(errors, /field 'arguments' is not portable/);
+    assert.match(errors, /field 'argument-hint' is not portable/);
+});
+
+test('OpenCode install instructions preserve unrelated skills and backups', {
+    skip: process.platform === 'win32' && spawnSync('bash', ['--version']).status !== 0 && 'requires Bash',
+}, () => {
+    const readme = readFileSync(join(repoRoot, 'agent-plugins/spring-tools/README.md'), 'utf8');
+    const commands = readme.match(/```sh\n(mkdir -p \.agents\/skills[\s\S]*?)\n```/)[1];
+    const workspace = mkdtempSync(join(tmpdir(), 'spring-tools-opencode-install-'));
+    try {
+        const unrelated = join(workspace, '.agents', 'skills', 'other');
+        mkdirSync(unrelated, { recursive: true });
+        writeFileSync(join(unrelated, 'SKILL.md'), 'allowed-tools: Read');
+        writeFileSync(join(unrelated, 'SKILL.md.bak'), 'prior backup');
+        const installed = spawnSync('bash', ['-ec', commands], {
+            cwd: workspace, env: { ...process.env, SPRING_TOOLS_PLUGIN_ROOT: pluginDir }, encoding: 'utf8',
+        });
+        assert.equal(installed.status, 0, installed.stderr);
+        assert.equal(readFileSync(join(unrelated, 'SKILL.md'), 'utf8'), 'allowed-tools: Read');
+        assert.equal(readFileSync(join(unrelated, 'SKILL.md.bak'), 'utf8'), 'prior backup');
+        const skill = readFileSync(join(workspace, '.agents', 'skills', 'architecture', 'SKILL.md'), 'utf8');
+        assert.doesNotMatch(skill, /^allowed-tools:/m);
+    } finally {
+        rmSync(workspace, { recursive: true, force: true });
+    }
+});
+
+test('the Claude plugin references its packaged icon', () => {
+    const manifest = JSON.parse(readFileSync(join(pluginDir, '.claude-plugin', 'plugin.json'), 'utf8'));
+    assert.equal(manifest.icon, './.claude-plugin/icon.png');
+    assert.equal(existsSync(join(pluginDir, '.claude-plugin', 'icon.png')), true);
 });
 
 test('the OpenCode adapter uses the V2 MCP and permission grammar', () => {

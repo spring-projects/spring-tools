@@ -158,6 +158,60 @@ function unquote(value) {
     return value.replace(/^"(.*)"$/, '$1').replace(/^'(.*)'$/, '$1');
 }
 
+/** Parse the Agent Skills space-separated allowed-tools scalar without splitting parenthesized rules. */
+export function parseAllowedTools(value) {
+    if (typeof value !== 'string') {
+        return [];
+    }
+    const entries = [];
+    let current = '';
+    let depth = 0;
+    let quote;
+    const pushEntry = () => {
+        if (current.trim()) {
+            entries.push(current.trim());
+        }
+        current = '';
+    };
+    for (let i = 0; i < value.length; i++) {
+        const character = value[i];
+        if (quote) {
+            current += character;
+            if (character === '\\' && quote === '"' && i + 1 < value.length) {
+                current += value[++i];
+            } else if (character === quote) {
+                quote = undefined;
+            }
+        } else if (character === '"' || character === "'") {
+            quote = character;
+            current += character;
+        } else if (character === '(') {
+            depth++;
+            current += character;
+        } else if (character === ')') {
+            if (depth === 0) {
+                throw new Error("allowed-tools contains an unmatched ')' ");
+            }
+            depth--;
+            current += character;
+        } else if (character === ',' && depth === 0) {
+            throw new Error('allowed-tools entries must be separated by spaces, not commas');
+        } else if (/\s/.test(character) && depth === 0) {
+            pushEntry();
+        } else {
+            current += character;
+        }
+    }
+    if (quote) {
+        throw new Error('allowed-tools contains an unterminated quote');
+    }
+    if (depth !== 0) {
+        throw new Error("allowed-tools contains an unclosed '('");
+    }
+    pushEntry();
+    return entries;
+}
+
 function hookEntries(hooksJson) {
     const result = [];
     for (const [event, groups] of Object.entries(hooksJson.hooks ?? {})) {
@@ -224,12 +278,19 @@ export function checkHooks(hooksJson, tools, root) {
     return errors;
 }
 
-/** Validates one SKILL.md against its directory, the MCP tools and the other skills. */
+const SKILL_FRONT_MATTER_FIELDS = ['name', 'description', 'license', 'compatibility', 'metadata', 'allowed-tools'];
+
+/** Validates one SKILL.md against the Agent Skills specification and the plugin inventory. */
 export function checkSkill(dirName, text, tools, skillNames) {
     const errors = [];
     const front = parseFrontMatter(text);
     if (!front) {
         return [`${dirName}: SKILL.md has no YAML front matter`];
+    }
+    for (const key of Object.keys(front)) {
+        if (!SKILL_FRONT_MATTER_FIELDS.includes(key)) {
+            errors.push(`${dirName}: front matter field '${key}' is not portable (allowed: ${SKILL_FRONT_MATTER_FIELDS.join(', ')})`);
+        }
     }
     if (front.name !== dirName) {
         errors.push(`${dirName}: front matter name '${front.name}' differs from directory name`);
@@ -237,7 +298,18 @@ export function checkSkill(dirName, text, tools, skillNames) {
     if (!front.description) {
         errors.push(`${dirName}: missing description`);
     }
-    const allowed = Array.isArray(front['allowed-tools']) ? front['allowed-tools'] : (front['allowed-tools'] ? String(front['allowed-tools']).split(',').map((s) => s.trim()) : []);
+    let allowed = [];
+    const allowedValue = front['allowed-tools'];
+    if (Array.isArray(allowedValue)) {
+        errors.push(`${dirName}: 'allowed-tools' must be a space-separated string, not a YAML sequence`);
+        allowed = allowedValue.filter((entry) => typeof entry === 'string');
+    } else {
+        try {
+            allowed = parseAllowedTools(allowedValue);
+        } catch (error) {
+            errors.push(`${dirName}: ${error.message}`);
+        }
+    }
     for (const entry of allowed) {
         if (entry.startsWith('mcp__')) {
             if (!entry.startsWith(SCOPED_TOOL_PREFIX)) {
@@ -266,11 +338,19 @@ export function checkSkill(dirName, text, tools, skillNames) {
     return errors;
 }
 
-/** MCP tool names referenced by a skill's allowed-tools (scoped entries only). */
+/** MCP tool names referenced by a valid skill's allowed-tools (scoped entries only). */
 export function skillToolNames(text) {
-    const front = parseFrontMatter(text);
-    const allowed = Array.isArray(front?.['allowed-tools']) ? front['allowed-tools'] : (front?.['allowed-tools'] ? String(front['allowed-tools']).split(',').map((s) => s.trim()) : []);
-    return allowed.filter((e) => e.startsWith(SCOPED_TOOL_PREFIX)).map((e) => e.slice(SCOPED_TOOL_PREFIX.length));
+    const allowedValue = parseFrontMatter(text)?.['allowed-tools'];
+    if (typeof allowedValue !== 'string') {
+        return [];
+    }
+    try {
+        return parseAllowedTools(allowedValue)
+            .filter((entry) => entry.startsWith(SCOPED_TOOL_PREFIX))
+            .map((entry) => entry.slice(SCOPED_TOOL_PREFIX.length));
+    } catch {
+        return [];
+    }
 }
 
 /**

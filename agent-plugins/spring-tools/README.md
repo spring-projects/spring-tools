@@ -200,7 +200,17 @@ OpenCode discovers skills under `.agents/skills/` and agents under `.opencode/ag
 
 ```sh
 mkdir -p .agents/skills .opencode/agents
-cp -R "$SPRING_TOOLS_PLUGIN_ROOT/skills/." .agents/skills/
+(
+    set -e
+    staged=$(mktemp -d)
+    trap 'rm -rf "$staged"' EXIT
+    cp -R "$SPRING_TOOLS_PLUGIN_ROOT/skills/." "$staged/"
+    for skill in "$staged"/*/SKILL.md; do
+        sed '/^allowed-tools:/d' "$skill" > "$staged/converted"
+        mv "$staged/converted" "$skill"
+    done
+    cp -R "$staged/." .agents/skills/
+)
 cp "$SPRING_TOOLS_PLUGIN_ROOT/opencode/agents/spring-reviewer.md" .opencode/agents/
 ```
 

@@ -1,12 +1,7 @@
 ---
 name: quickfix
 description: Retrieves the explanation and fix instructions for a specific Spring Boot diagnostic error code and applies the fix to a specific file. Use this when you encounter a Spring Boot warning or error and need to know how to fix it.
-argument-hint: "<error_code> <file_path> [range]"
-arguments: [code, file, range]
-allowed-tools:
-  - Read
-  - mcp__plugin_spring-tools_spring-tools-mcp__getProjectList
-  - mcp__plugin_spring-tools_spring-tools-mcp__getSpringBootVersion
+allowed-tools: Read mcp__plugin_spring-tools_spring-tools-mcp__getProjectList mcp__plugin_spring-tools_spring-tools-mcp__getSpringBootVersion
 ---
 
 Use the Spring Boot diagnostic code, file path, and text range from the current request or conversation. If the code or target file is missing, ask for the diagnostic or use the Spring Tools diagnostics before proposing a fix. A missing range means the whole relevant construct may be considered.

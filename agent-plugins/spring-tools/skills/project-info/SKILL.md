@@ -1,12 +1,7 @@
 ---
 name: project-info
 description: Use when a user or agent needs facts about the Spring Boot projects in the workspace - which projects exist and where they are, whether a directory is a Spring Boot project, the Java version, the Spring Boot version, or the resolved classpath (which library or version of a dependency is on it). Uses the spring-tools MCP server's project model instead of parsing build files by hand.
-allowed-tools:
-  - mcp__plugin_spring-tools_spring-tools-mcp__getProjectList
-  - mcp__plugin_spring-tools_spring-tools-mcp__getJavaVersion
-  - mcp__plugin_spring-tools_spring-tools-mcp__getSpringBootVersion
-  - mcp__plugin_spring-tools_spring-tools-mcp__getResolvedProjectClasspath
-  - Skill(spring-tools:refresh)
+allowed-tools: mcp__plugin_spring-tools_spring-tools-mcp__getProjectList mcp__plugin_spring-tools_spring-tools-mcp__getJavaVersion mcp__plugin_spring-tools_spring-tools-mcp__getSpringBootVersion mcp__plugin_spring-tools_spring-tools-mcp__getResolvedProjectClasspath Skill(spring-tools:refresh)
 ---
 
 Answer project and build questions from the project model of the `spring-tools` MCP server. The language server resolves every Maven (`pom.xml`) and Gradle (`build.gradle`, `build.gradle.kts`) project below the workspace directory, including dependencies from private repositories the build is configured for, so prefer it over reading build files or running the build.

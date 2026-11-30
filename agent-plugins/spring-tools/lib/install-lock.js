@@ -12,7 +12,9 @@
 'use strict';
 
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
+const { randomUUID } = require('crypto');
 
 const LOCK_STALE_MS = 30 * 60 * 1000;
 const LOCK_WAIT_MAX_MS = 20 * 60 * 1000;
@@ -37,15 +39,108 @@ function sleep(ms) {
 }
 
 /**
+ * Unlinks a lock only while it still has the exact contents observed by its owner or stale-lock
+ * recoverer. In particular, an old release callback must never remove a replacement lock.
+ * @param {string} lockPath
+ * @param {string} ownedContents
+ * @returns {boolean} whether this call removed the lock
+ */
+function unlinkOwnedLock(lockPath, ownedContents) {
+    try {
+        if (fs.readFileSync(lockPath, 'utf8') !== ownedContents) {
+            return false;
+        }
+        fs.unlinkSync(lockPath);
+        return true;
+    } catch (error) {
+        if (errorCode(error) === 'ENOENT') {
+            return false;
+        }
+        throw error;
+    }
+}
+
+/** @param {number} pid */
+function ownerIsAlive(pid) {
+    try {
+        process.kill(pid, 0);
+        return true;
+    } catch (error) {
+        if (errorCode(error) === 'EPERM') return true;
+        if (errorCode(error) === 'ESRCH') return false;
+        throw error;
+    }
+}
+
+/**
+ * A nonempty directory cannot be replaced by rename. Its unique child lets multiple
+ * waiters reap a dead recoverer without ever unlinking the next recoverer's marker.
+ * @param {string} directory
+ * @param {string | undefined} marker
+ */
+function removeRecoveryClaim(directory, marker) {
+    if (marker) {
+        fs.rmSync(path.join(directory, marker), { force: true });
+    }
+    try {
+        fs.rmdirSync(directory);
+    } catch (error) {
+        if (!['ENOENT', 'ENOTEMPTY', 'EEXIST'].includes(errorCode(error) ?? '')) throw error;
+    }
+}
+
+/**
+ * Serialize the content check and unlink across stale-lock recoverers. Ordinary
+ * installers continue using the same lock file as earlier plugin releases.
+ * @param {string} lockPath
+ * @param {string} observedContents
+ */
+function recoverStaleLock(lockPath, observedContents) {
+    const directory = lockPath + '.recovery';
+    const marker = process.pid + '-' + randomUUID();
+    const staging = directory + '.' + marker;
+    fs.mkdirSync(staging);
+    try {
+        fs.writeFileSync(path.join(staging, marker), '');
+        try {
+            fs.renameSync(staging, directory);
+        } catch (error) {
+            if (!['EEXIST', 'ENOTEMPTY', 'EPERM', 'EACCES'].includes(errorCode(error) ?? '')) throw error;
+            let entries;
+            try {
+                entries = fs.readdirSync(directory);
+            } catch (readError) {
+                if (errorCode(readError) === 'ENOENT') return false;
+                throw readError;
+            }
+            const [owner] = entries;
+            if (!owner || (entries.length === 1 && /^\d+-[a-f0-9-]+$/.test(owner)
+                    && !ownerIsAlive(Number(owner.split('-')[0])))) {
+                removeRecoveryClaim(directory, owner);
+            }
+            return false;
+        }
+        try {
+            return unlinkOwnedLock(lockPath, observedContents);
+        } finally {
+            removeRecoveryClaim(directory, marker);
+        }
+    } finally {
+        fs.rmSync(staging, { recursive: true, force: true });
+    }
+}
+
+/**
  * Creates <jar>.lock exclusively; waits while another installer holds it, breaks stale locks.
  * @param {string} lockPath
  */
 async function acquireLock(lockPath) {
     const started = Date.now();
     for (;;) {
+        const ownedContents = `${process.pid} ${randomUUID()} ${new Date().toISOString()} ${os.hostname()}\n`;
         try {
-            fs.writeFileSync(lockPath, `${process.pid} ${new Date().toISOString()}\n`, { flag: 'wx' });
-            return () => { try { fs.unlinkSync(lockPath); } catch { /* already gone */ } };
+            fs.writeFileSync(lockPath, ownedContents, { flag: 'wx' });
+            return () => { try { unlinkOwnedLock(lockPath, ownedContents); } catch { /* already gone */ } };
         } catch (error) {
             if (errorCode(error) !== 'EEXIST') {
                 throw error;
@@ -53,24 +148,16 @@ async function acquireLock(lockPath) {
         }
         try {
             const lock = fs.statSync(lockPath);
-            const ownerPid = Number(fs.readFileSync(lockPath, 'utf8').trim().split(/\s+/, 1)[0]);
-            const hasOwnerPid = Number.isSafeInteger(ownerPid) && ownerPid > 0;
-            let ownerAlive = false;
-            if (hasOwnerPid) {
-                try {
-                    process.kill(ownerPid, 0);
-                    ownerAlive = true;
-                } catch (ownerError) {
-                    const code = errorCode(ownerError);
-                    if (code === 'EPERM') {
-                        ownerAlive = true;
-                    } else if (code !== 'ESRCH') {
-                        throw ownerError;
-                    }
-                }
+            const observedContents = fs.readFileSync(lockPath, 'utf8');
+            const lockFields = observedContents.trim().split(/\s+/);
+            const ownerPid = Number(lockFields[0]);
+            const ownerHost = lockFields[3];
+            if (ownerHost && ownerHost !== os.hostname()) {
+                throw new Error(`Lock ${lockPath} belongs to host ${ownerHost}; shared install directories are not supported. Configure SPRING_TOOLS_DATA_DIR separately per host.`);
             }
-            if ((hasOwnerPid && !ownerAlive) || Date.now() - lock.mtimeMs > LOCK_STALE_MS) {
-                fs.unlinkSync(lockPath);
+            const hasOwnerPid = Number.isSafeInteger(ownerPid) && ownerPid > 0;
+            const stale = hasOwnerPid ? !ownerIsAlive(ownerPid) : Date.now() - lock.mtimeMs > LOCK_STALE_MS;
+            if (stale && recoverStaleLock(lockPath, observedContents)) {
                 continue;
             }
         } catch (lockError) {

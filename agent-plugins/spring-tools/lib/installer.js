@@ -13,9 +13,9 @@
 
 const fs = require('fs');
 const path = require('path');
-const os = require('os');
 const { spawnSync } = require('child_process');
 const { JAR_NAME, downloadUrls, fetchText, downloadFile } = require('./download');
+const { resolveDataDir } = require('./data-directory');
 const { acquireLock, removeStalePartials } = require('./install-lock');
 
 const PLUGIN_ROOT = path.resolve(__dirname, '..');
@@ -49,8 +49,8 @@ function pluginVersion(pluginRoot) {
  * @param {NodeJS.ProcessEnv} [env]
  * @param {string} [home]
  */
-function defaultInstallDir(pluginRoot = PLUGIN_ROOT, env = process.env, home = os.homedir()) {
-    const dataDir = env.SPRING_TOOLS_DATA_DIR || env.CLAUDE_PLUGIN_DATA || env.PLUGIN_DATA || path.join(home, '.spring-tools', 'data');
+function defaultInstallDir(pluginRoot = PLUGIN_ROOT, env = process.env, home) {
+    const dataDir = resolveDataDir({ env, home });
     // Keep artifacts from different plugin releases isolated; an old JAR must never satisfy
     // --if-missing after the plugin version changes.
     return path.resolve(dataDir, 'language-server', pluginVersion(pluginRoot));
@@ -73,26 +73,46 @@ function findSourceRoot(pluginRoot, env = process.env) {
  * @param {string} dest
  * @param {(line: string) => void} log
  */
-function buildJar(pluginRoot, dest, log) {
+async function buildJar(pluginRoot, dest, log) {
     const sourceRoot = findSourceRoot(pluginRoot);
     if (!sourceRoot) {
         throw new Error('No Spring Tools source checkout found for a local build. Set SPRING_TOOLS_SOURCE_DIR to the repository root, or install the JAR manually and set SPRING_TOOLS_LS_JAR.');
     }
     const servicesDir = path.join(sourceRoot, 'headless-services');
+    const release = await acquireLock(path.join(servicesDir, '.spring-tools-build.lock'));
+    try {
+        buildAndCopyJar(servicesDir, dest, log);
+    } finally {
+        release();
+    }
+}
+
+/**
+ * @param {string} servicesDir
+ * @param {string} dest
+ * @param {(line: string) => void} log
+ */
+function buildAndCopyJar(servicesDir, dest, log) {
     const wrapper = path.join(servicesDir, process.platform === 'win32' ? 'mvnw.cmd' : 'mvnw');
-    const args = ['-pl', 'spring-boot-language-server-standalone', '-am', '-DskipTests', 'package'];
-    log(`Building Spring Boot Language Server from ${sourceRoot}`);
+    const args = ['-pl', 'spring-boot-language-server-standalone', '-am', '-DskipTests', 'clean', 'package'];
+    log(`Building Spring Boot Language Server from ${servicesDir}`);
     // Maven must not read MCP requests or write build output to the MCP stdout transport.
     const result = spawnSync(wrapper, args, { cwd: servicesDir, stdio: ['ignore', 2, 2], shell: process.platform === 'win32' });
     if (result.error || result.status !== 0) {
         throw new Error(`Local language server build failed${result.error ? `: ${result.error.message}` : ` (exit code ${result.status})`}`);
     }
-    const targetDir = path.join(sourceRoot, 'headless-services', 'spring-boot-language-server-standalone', 'target');
-    const builtJar = fs.readdirSync(targetDir).filter((name) => name.endsWith('-standalone-exec.jar')).sort().at(-1);
-    if (!builtJar) throw new Error(`Maven build completed but no standalone JAR was found in ${targetDir}`);
+    const targetDir = path.join(servicesDir, 'spring-boot-language-server-standalone', 'target');
+    const builtJars = (fs.existsSync(targetDir) ? fs.readdirSync(targetDir, { withFileTypes: true }) : [])
+        .filter((entry) => entry.isFile() && entry.name.endsWith('-standalone-exec.jar'))
+        .map((entry) => entry.name)
+        .sort();
+    if (builtJars.length !== 1) {
+        const artifacts = builtJars.length ? `: ${builtJars.join(', ')}` : '';
+        throw new Error(`Maven build completed but expected exactly one standalone executable JAR in ${targetDir}; found ${builtJars.length}${artifacts}`);
+    }
     const temporary = path.join(dest, `${JAR_NAME}.${process.pid}.part`);
     try {
-        fs.copyFileSync(path.join(targetDir, builtJar), temporary, fs.constants.COPYFILE_EXCL);
+        fs.copyFileSync(path.join(targetDir, builtJars[0]), temporary, fs.constants.COPYFILE_EXCL);
         fs.renameSync(temporary, path.join(dest, JAR_NAME));
     } finally {
         try { fs.unlinkSync(temporary); } catch { /* already renamed or absent */ }
@@ -138,7 +158,7 @@ async function ensureJar({ pluginRoot = PLUGIN_ROOT, dest = defaultInstallDir(pl
         } catch (downloadError) {
             log(`Language server download failed: ${errorMessage(downloadError)}`);
             try {
-                buildJar(pluginRoot, dest, log);
+                await buildJar(pluginRoot, dest, log);
                 return { status: 'built', jarPath };
             } catch (buildError) {
                 throw new Error(`Could not download or build the Spring Tools language server. Download error: ${errorMessage(downloadError)}. Build error: ${errorMessage(buildError)}`);

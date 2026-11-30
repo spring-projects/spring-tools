@@ -20,7 +20,7 @@ Optional environment variables:
 | `SPRING_TOOLS_LS_JAR` | Run a local language server JAR instead of the downloaded one (no download happens) |
 | `SPRING_TOOLS_SOURCE_DIR` | Spring Tools repository root to use for a local Maven build if downloading the language server fails |
 | `SPRING_TOOLS_PROJECT_DIR` | The directory to index, overriding the workspace the agent reports (see [How it works](#how-it-works)) |
-| `SPRING_TOOLS_DATA_DIR` | Persistent location for the language-server log and runtime files; the downloaded JAR is stored in a subdirectory for the current plugin version. Defaults to `~/.spring-tools/data` when the host provides no plugin-data directory |
+| `SPRING_TOOLS_DATA_DIR` | Persistent location for the language-server log and runtime files; the downloaded JAR is stored in a subdirectory for the current plugin version. Use a host-local directory; concurrent installs do not coordinate across hosts. Defaults to `~/.spring-tools/data` when the host provides no plugin-data directory |
 | `SPRING_TOOLS_LS_WATCH` | Set to `false` to turn off the language server's own file watcher (see [What the language server provides](#what-the-language-server-provides)); only Claude's MCP hooks provide a synchronous change-notification fast path |
 | `HTTPS_PROXY` / `NO_PROXY` | The JAR download honors the usual proxy variables (`HTTPS_PROXY`, `ALL_PROXY`, `NO_PROXY`, lower-case variants; HTTP proxies with optional basic auth) |
 | `MCP_TIMEOUT` | Claude Code's MCP startup timeout in ms; raise it if the language server is reported as failed on a slow machine |
@@ -400,8 +400,15 @@ spring-tools/
 │   │   └── spring-reviewer.agent.md   # Same agent, front matter Copilot understands
 │   └── hooks/
 │       └── hooks.json       # sessionStart JAR download
-├── launcher.js              # Node.js script that picks a Java 21+ runtime, downloads the JAR (if missing) and starts it
-├── install.js               # Node.js script that downloads and verifies the JAR (also run by the session-start hook)
+├── launcher.js              # Thin Node.js entry point that starts the language server
+├── install.js               # Thin Node.js entry point for the JAR installer CLI and public installer API
+├── lib/
+│   ├── download.js          # Checksum-verified downloads, redirects and HTTP proxy handling
+│   ├── install-lock.js      # Installer locking and stale partial-download cleanup
+│   ├── installer.js         # Plugin/version paths, installation and source-build fallback
+│   ├── java.js              # Java 21+ discovery and JVM option parsing
+│   ├── project-directory.js # Persistent data and workspace directory resolution
+│   └── server.js            # JVM arguments, server instructions and process lifecycle
 ├── hooks/
 │   └── hooks.json           # Claude Code hooks: SessionStart JAR download + notifications about Claude's file/project changes
 ├── agents/

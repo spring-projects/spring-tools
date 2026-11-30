@@ -13,12 +13,13 @@
 // behaviour against a real JVM is covered by tools/smoke/mcp-smoke.mjs.
 
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
-import { mkdtempSync, existsSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { spawn, spawnSync } from 'node:child_process';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { setTimeout as delay } from 'node:timers/promises';
 import { test } from 'node:test';
 
 const require = createRequire(import.meta.url);
@@ -38,16 +39,24 @@ test('parses the major version from java -version output of old and new JDKs', (
 });
 
 test('persistent data directory prefers explicit and host-provided locations then falls back to the user home', () => {
-    assert.equal(resolveDataDir({ env: { SPRING_TOOLS_DATA_DIR: '/custom/data', CLAUDE_PLUGIN_DATA: '/claude' }, home: '/home/test' }), '/custom/data');
-    assert.equal(resolveDataDir({ env: { CLAUDE_PLUGIN_DATA: '/claude', PLUGIN_DATA: '/plugin' }, home: '/home/test' }), '/claude');
-    assert.equal(resolveDataDir({ env: { PLUGIN_DATA: '/plugin' }, home: '/home/test' }), '/plugin');
+    assert.equal(resolveDataDir({ env: { SPRING_TOOLS_DATA_DIR: '/custom/data', CLAUDE_PLUGIN_DATA: '/claude' }, home: '/home/test' }), resolve('/custom/data'));
+    assert.equal(resolveDataDir({ env: { CLAUDE_PLUGIN_DATA: '/claude', PLUGIN_DATA: '/plugin' }, home: '/home/test' }), resolve('/claude'));
+    assert.equal(resolveDataDir({ env: { PLUGIN_DATA: '/plugin' }, home: '/home/test' }), resolve('/plugin'));
     assert.equal(resolveDataDir({ env: { SPRING_TOOLS_DATA_DIR: 'relative/data' }, home: '/home/test' }), join(process.cwd(), 'relative/data'));
-    assert.equal(resolveDataDir({ env: {}, home: '/home/test' }), '/home/test/.spring-tools/data');
+    assert.equal(resolveDataDir({ env: {}, home: '/home/test' }), resolve('/home/test/.spring-tools/data'));
 });
 
-test('language server JAR is resolved under persistent data rather than the plugin installation', () => {
-    const dataDir = resolveDataDir({ env: { PLUGIN_DATA: '/client/data' }, home: '/home/test' });
-    assert.equal(defaultInstallDir(pluginRoot, { PLUGIN_DATA: '/client/data' }, '/home/test'), join(dataDir, 'language-server', pluginVersion(pluginRoot)));
+test('installer and launcher share data-directory precedence and versioned JAR placement', () => {
+    const environments = [
+        { SPRING_TOOLS_DATA_DIR: '/custom/data', CLAUDE_PLUGIN_DATA: '/claude', PLUGIN_DATA: '/plugin' },
+        { CLAUDE_PLUGIN_DATA: '/claude', PLUGIN_DATA: '/plugin' },
+        { PLUGIN_DATA: '/plugin' },
+        {},
+    ];
+    for (const env of environments) {
+        const dataDir = resolveDataDir({ env, home: '/home/test' });
+        assert.equal(defaultInstallDir(pluginRoot, env, '/home/test'), join(dataDir, 'language-server', pluginVersion(pluginRoot)));
+    }
 });
 
 test('candidates are tried most specific first: SPRING_TOOLS_JAVA, JAVA_HOME, then PATH', () => {
@@ -59,9 +68,10 @@ test('candidates are tried most specific first: SPRING_TOOLS_JAVA, JAVA_HOME, th
 });
 
 test('picks the first candidate that is Java 21 or newer and skips older or broken ones', () => {
-    const versions = { '/old/bin/java': 'openjdk version "17.0.10"', java: 'openjdk version "21.0.2"', '/new/bin/java': 'openjdk version "25"' };
+    const javaHome = javaCandidates({ JAVA_HOME: '/old' }, process.platform)[0].java;
+    const versions = { [javaHome]: 'openjdk version "17.0.10"', java: 'openjdk version "21.0.2"', '/new/bin/java': 'openjdk version "25"' };
     const probe = (java) => (java in versions ? { output: versions[java] } : { output: '', error: 'ENOENT' });
-    const picked = pickJava(javaCandidates({ JAVA_HOME: '/old', SPRING_TOOLS_JAVA: '/missing/java' }, 'linux'), probe);
+    const picked = pickJava(javaCandidates({ JAVA_HOME: '/old', SPRING_TOOLS_JAVA: '/missing/java' }, process.platform), probe);
     assert.equal(picked.java, 'java');
     assert.equal(picked.major, 21);
     assert.deepEqual(picked.tried.map((t) => [t.source, t.major, t.error ?? null]), [
@@ -170,6 +180,51 @@ test('the project directory falls back from the explicit override down to the Co
     }
 });
 
+test('Copilot workspace YAML decodes quoted cwd scalars, comments, escapes and CRLF', () => {
+    const root = mkdtempSync(join(tmpdir(), 'spring-tools-copilot-yaml-'));
+    try {
+        const plugin = join(root, 'plugin');
+        const home = join(root, 'home');
+        const single = join(root, "single # it's workspace");
+        const double = join(root, 'double # workspace ✓');
+        const plain = join(root, 'plain#workspace');
+        mkdirSync(plugin, { recursive: true });
+        const cases = [
+            {
+                id: 'single',
+                workspace: single,
+                yaml: `version: 1\r\ncwd: '${single.replaceAll("'", "''")}' # quoted workspace\r\nmodel: gpt\r\n`,
+            },
+            {
+                id: 'double',
+                workspace: double,
+                yaml: `version: 1\ncwd: ${JSON.stringify(double).replace('double ', 'double\\ ').replace('#', '\\x23').replace('✓', '\\U00002713')}\n`,
+            },
+            {
+                id: 'plain',
+                workspace: plain,
+                yaml: `version: 1\r\ncwd: ${plain} # plain scalar comment\r\n`,
+            },
+        ];
+        for (const { id, workspace, yaml } of cases) {
+            mkdirSync(workspace, { recursive: true });
+            const session = join(home, '.copilot', 'session-state', id);
+            mkdirSync(session, { recursive: true });
+            writeFileSync(join(session, 'workspace.yaml'), yaml);
+            assert.deepEqual(
+                resolveProjectDir({ env: { COPILOT_AGENT_SESSION_ID: id }, cwd: plugin, pluginRoot: plugin, home }),
+                { dir: workspace, source: 'Copilot session state', detected: true },
+            );
+        }
+        const invalid = join(home, '.copilot', 'session-state', 'invalid');
+        mkdirSync(invalid, { recursive: true });
+        writeFileSync(join(invalid, 'workspace.yaml'), `cwd: "${single}\n`);
+        assert.equal(resolveProjectDir({ env: { COPILOT_AGENT_SESSION_ID: 'invalid' }, cwd: plugin, pluginRoot: plugin, home }).detected, false);
+    } finally {
+        rmSync(root, { recursive: true, force: true });
+    }
+});
+
 test('the launcher fails fast with an actionable message when no Java 21+ runtime is available', (t) => {
     const emptyBin = mkdtempSync(join(tmpdir(), 'spring-tools-nojava-'));
     try {
@@ -191,6 +246,80 @@ test('the launcher fails fast with an actionable message when no Java 21+ runtim
     }
 });
 
+test('launcher SIGHUP and SIGTERM both terminate the fake child JVM with SIGTERM', { skip: process.platform === 'win32' ? 'POSIX signal regression' : false }, async (t) => {
+    for (const signal of ['SIGHUP', 'SIGTERM']) {
+        await t.test(signal, async () => {
+            const root = mkdtempSync(join(tmpdir(), 'spring-tools-signal-'));
+            const fakeJava = join(root, 'fake-java.cjs');
+            const ready = join(root, 'java-ready');
+            const received = join(root, 'java-signal');
+            const jar = join(root, 'server.jar');
+            const workspace = join(root, 'workspace');
+            mkdirSync(workspace);
+            writeFileSync(jar, 'fake');
+            writeFileSync(fakeJava, `#!/usr/bin/env node
+const fs = require('fs');
+if (process.argv.includes('-version')) {
+    console.error('openjdk version "21.0.2"');
+    process.exit(0);
+}
+fs.writeFileSync(process.env.FAKE_JAVA_READY, String(process.pid));
+process.on('SIGTERM', () => {
+    fs.writeFileSync(process.env.FAKE_JAVA_SIGNAL, 'SIGTERM');
+    process.exit(0);
+});
+setInterval(() => {}, 1000);
+`);
+            chmodSync(fakeJava, 0o755);
+            const child = spawn(process.execPath, [join(pluginRoot, 'launcher.js')], {
+                cwd: pluginRoot,
+                env: {
+                    PATH: process.env.PATH || '',
+                    HOME: root,
+                    SPRING_TOOLS_JAVA: fakeJava,
+                    SPRING_TOOLS_LS_JAR: jar,
+                    SPRING_TOOLS_PROJECT_DIR: workspace,
+                    SPRING_TOOLS_DATA_DIR: root,
+                    FAKE_JAVA_READY: ready,
+                    FAKE_JAVA_SIGNAL: received,
+                },
+                stdio: ['ignore', 'pipe', 'pipe'],
+            });
+            let stderr = '';
+            child.stderr.setEncoding('utf8');
+            child.stderr.on('data', (chunk) => { stderr += chunk; });
+            const closed = new Promise((resolve) => child.once('close', (code, closeSignal) => resolve({ code, closeSignal })));
+            let javaPid;
+            let watchdog;
+            try {
+                const deadline = Date.now() + 10000;
+                while (!existsSync(ready)) {
+                    if (Date.now() > deadline) throw new Error(`fake JVM did not start: ${stderr}`);
+                    await delay(25);
+                }
+                javaPid = Number(readFileSync(ready, 'utf8'));
+                assert.ok(Number.isSafeInteger(javaPid) && javaPid > 0);
+                assert.equal(child.kill(signal), true);
+                const exit = await Promise.race([
+                    closed,
+                    new Promise((_, reject) => {
+                        watchdog = setTimeout(() => reject(new Error(`launcher did not exit after ${signal}: ${stderr}`)), 10000);
+                        watchdog.unref();
+                    }),
+                ]);
+                assert.deepEqual(exit, { code: 0, closeSignal: null }, stderr);
+                assert.equal(readFileSync(received, 'utf8'), 'SIGTERM');
+            } finally {
+                clearTimeout(watchdog);
+                if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL');
+                if (javaPid && !existsSync(received)) {
+                    try { process.kill(javaPid, 'SIGKILL'); } catch { /* fake JVM already exited */ }
+                }
+                rmSync(root, { recursive: true, force: true });
+            }
+        });
+    }
+});
 
 test('a cached plugin without a workspace exits before downloading and keeps MCP stdout clean', () => {
     const result = spawnSync(process.execPath, [join(pluginRoot, 'launcher.js')], {

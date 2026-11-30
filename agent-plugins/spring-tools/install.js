@@ -10,9 +10,10 @@
  *     Broadcom - initial API and implementation
  *******************************************************************************/
 // Downloads the Spring Boot language server JAR matching the plugin version and verifies its
-// SHA-256. Used in-process by launcher.js and as a CLI by the SessionStart hook:
+// SHA-256. lib/installer.js owns the implementation shared with launcher.js; this entry point
+// preserves the public installer API and provides the SessionStart CLI:
 //   node install.js [--if-missing] [--dest <dir>]
-// Only stderr is used for logging so the launcher's stdout stays a clean MCP channel.
+// Diagnostics use stderr; the SessionStart success message uses stdout for Claude's context.
 // @ts-check
 'use strict';
 

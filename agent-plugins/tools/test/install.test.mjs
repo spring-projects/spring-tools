@@ -17,15 +17,18 @@ import { createHash, randomBytes } from 'node:crypto';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
-import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { hostname, tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
+import { setTimeout as delay } from 'node:timers/promises';
 import { after, afterEach, before, beforeEach, test } from 'node:test';
 
 const require = createRequire(import.meta.url);
 const here = dirname(fileURLToPath(import.meta.url));
 const pluginRoot = join(here, '..', '..', 'spring-tools');
 const installer = require(join(pluginRoot, 'install.js'));
+const { acquireLock } = require(join(pluginRoot, 'lib', 'install-lock.js'));
 const { JAR_NAME, ensureJar, downloadUrls, assertAllowedUrl, proxyFor, hostMatchesNoProxy, pluginVersion, defaultInstallDir, parseArgs, createTunnelAgent } = installer;
 
 const version = pluginVersion(pluginRoot);
@@ -45,8 +48,8 @@ let loopbackUnavailable = false;
 const quiet = () => {};
 
 test('installer defaults to persistent client data and rejects a missing --dest value', () => {
-    assert.equal(defaultInstallDir(pluginRoot, { PLUGIN_DATA: '/client/data' }, '/home/test'), join('/client/data', 'language-server', version));
-    assert.equal(defaultInstallDir(pluginRoot, {}, '/home/test'), join('/home/test/.spring-tools/data', 'language-server', version));
+    assert.equal(defaultInstallDir(pluginRoot, { PLUGIN_DATA: '/client/data' }, '/home/test'), resolve('/client/data', 'language-server', version));
+    assert.equal(defaultInstallDir(pluginRoot, {}, '/home/test'), resolve('/home/test/.spring-tools/data', 'language-server', version));
     assert.throws(() => parseArgs(['--dest']), /requires a directory path/);
     assert.throws(() => parseArgs(['--dest', '--if-missing']), /requires a directory path/);
     assert.equal(parseArgs(['--dest', 'cache']).dest, join(process.cwd(), 'cache'));
@@ -134,6 +137,14 @@ const skipWithoutLoopback = (t) => {
     return true;
 };
 
+function exitedProcessPid() {
+    const exited = spawnSync(process.execPath, ['-e', 'process.stdout.write(String(process.pid))'], { encoding: 'utf8' });
+    assert.equal(exited.status, 0, exited.stderr);
+    const pid = Number(exited.stdout);
+    assert.ok(Number.isSafeInteger(pid) && pid > 0);
+    return pid;
+}
+
 test('downloads the JAR for the plugin version, verifies it and installs it atomically', async (t) => {
     if (skipWithoutLoopback(t)) return;
     const result = await ensureJar({ pluginRoot, dest, log: quiet });
@@ -175,6 +186,130 @@ test('follows redirects that stay on an allowed host', async (t) => {
     assert.ok(state.requests.some((u) => u.includes('/moved/')), 'the moved locations must have been fetched');
 });
 
+test('an old lock release callback preserves a replacement lock with a different token', async () => {
+    const lockPath = join(dest, 'replacement.lock');
+    const release = await acquireLock(lockPath);
+    const ownedContents = readFileSync(lockPath, 'utf8');
+    assert.match(ownedContents, new RegExp(`^${process.pid} [0-9a-f-]{36} `));
+    const replacement = `${process.pid} replacement-token ${new Date().toISOString()}\n`;
+    writeFileSync(lockPath, replacement);
+    release();
+    assert.equal(readFileSync(lockPath, 'utf8'), replacement);
+    rmSync(lockPath);
+});
+
+test('stale-lock recovery does not unlink a newer replacement observed before deletion', async () => {
+    const lockPath = join(dest, 'stale-replacement.lock');
+    const deadPid = exitedProcessPid();
+    writeFileSync(lockPath, `${deadPid} stale-token ${new Date().toISOString()}\n`);
+    const replacement = `${process.pid} replacement-token ${new Date().toISOString()}\n`;
+    const originalKill = process.kill;
+    let replaced = false;
+    let acquiring;
+    try {
+        process.kill = (pid, signal) => {
+            if (!replaced && pid === deadPid && signal === 0) {
+                replaced = true;
+                writeFileSync(lockPath, replacement);
+            }
+            return originalKill(pid, signal);
+        };
+        acquiring = acquireLock(lockPath);
+        await delay(25);
+        assert.equal(replaced, true, 'the test must replace the lock during stale-owner detection');
+        assert.equal(readFileSync(lockPath, 'utf8'), replacement, 'stale cleanup must re-check the ownership token');
+    } finally {
+        process.kill = originalKill;
+        rmSync(lockPath, { force: true });
+        if (acquiring) {
+            const release = await acquiring;
+            release();
+        }
+    }
+    assert.equal(existsSync(lockPath), false);
+});
+
+test('a lock owned by another host is not recovered using a local PID check', async () => {
+    const lockPath = join(dest, 'remote-owner.lock');
+    const contents = `${exitedProcessPid()} remote-token ${new Date().toISOString()} ${hostname()}-remote\n`;
+    writeFileSync(lockPath, contents);
+    let release;
+    try {
+        await assert.rejects((async () => { release = await acquireLock(lockPath); })(), /belongs to host .*shared install directories/);
+        assert.equal(readFileSync(lockPath, 'utf8'), contents);
+    } finally {
+        release?.();
+        rmSync(lockPath, { force: true });
+        rmSync(`${lockPath}.recovery`, { recursive: true, force: true });
+    }
+});
+
+test('independent installers recover an abandoned lock and enter one at a time', async () => {
+    const lock = join(dest, 'installer.lock');
+    const dead = exitedProcessPid();
+    writeFileSync(lock, `${dead} stale-token\n`);
+    mkdirSync(lock + '.recovery');
+    writeFileSync(join(lock + '.recovery', dead + '-abcd'), '');
+    const worker = `
+        const fs = require('node:fs');
+        const { acquireLock } = require(process.argv[1]);
+        const lock = process.argv[2];
+        const pause = ms => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+        const unlink = fs.unlinkSync;
+        fs.unlinkSync = file => {
+            if (file === lock) pause(80);
+            unlink(file);
+        };
+        acquireLock(lock).then(release => {
+            fs.mkdirSync(lock + '.active');
+            try { pause(150); } finally { fs.rmdirSync(lock + '.active'); release(); }
+        });
+    `;
+    const module = join(pluginRoot, 'lib', 'install-lock.js');
+    const workers = await Promise.allSettled(Array.from({ length: 3 }, () =>
+        promisify(execFile)(process.execPath, ['-e', worker, module, lock], { timeout: 15000 })));
+    for (const result of workers) assert.equal(result.status, 'fulfilled', result.reason?.message);
+    assert.deepEqual(leftovers(), []);
+});
+
+test('two lock waiters acquire unique tokens and cannot remove each other\'s lock', async () => {
+    const lockPath = join(dest, 'two-waiters.lock');
+    writeFileSync(lockPath, `${exitedProcessPid()} stale-token ${new Date().toISOString()}\n`);
+    const releaseFirst = await acquireLock(lockPath);
+    const holders = [];
+    const waiters = [acquireLock(lockPath), acquireLock(lockPath)].map((acquisition) => acquisition.then((release) => {
+        holders.push({ release, contents: readFileSync(lockPath, 'utf8') });
+    }));
+    const waitForHolders = async (count) => {
+        const deadline = Date.now() + 2000;
+        while (holders.length < count) {
+            if (Date.now() > deadline) throw new Error(`only ${holders.length} of ${count} waiters acquired the lock`);
+            await delay(25);
+        }
+    };
+    try {
+        const firstContents = readFileSync(lockPath, 'utf8');
+        await delay(600);
+        assert.equal(holders.length, 0);
+        assert.equal(readFileSync(lockPath, 'utf8'), firstContents, 'waiters must not remove the current owner\'s lock');
+        releaseFirst();
+        await waitForHolders(1);
+        await delay(50);
+        assert.equal(holders.length, 1, 'the second waiter must remain blocked behind the first waiter');
+        holders[0].release();
+        await waitForHolders(2);
+        holders[1].release();
+        await Promise.all(waiters);
+        const tokens = [firstContents, ...holders.map((holder) => holder.contents)].map((contents) => contents.split(' ')[1]);
+        assert.equal(new Set(tokens).size, 3, 'every acquisition must have its own ownership token');
+        assert.equal(existsSync(lockPath), false);
+    } finally {
+        releaseFirst();
+        for (const holder of holders) holder.release();
+        rmSync(lockPath, { force: true });
+    }
+});
+
 test('concurrent installers serialize on the lock and the second one reuses the first download', async (t) => {
     if (skipWithoutLoopback(t)) return;
     const [a, b] = await Promise.all([
@@ -193,33 +328,138 @@ test('stale partial downloads from an interrupted run are removed', async (t) =>
     assert.deepEqual(leftovers(), []);
 });
 
-test('falls back to building the standalone JAR from an available source checkout', async (t) => {
-    if (skipWithoutLoopback(t)) return;
-    state.mode = 'missing';
-    const root = mkdtempSync(join(tmpdir(), 'spring-tools-source-'));
+function sourceCheckoutWithFakeMaven(root) {
     const localPlugin = join(root, 'agent-plugins', 'spring-tools');
-    const target = join(root, 'headless-services', 'spring-boot-language-server-standalone', 'target');
+    const services = join(root, 'headless-services');
+    const target = join(services, 'spring-boot-language-server-standalone', 'target');
+    const mavenArgs = join(root, 'maven-args.json');
     mkdirSync(localPlugin, { recursive: true });
     mkdirSync(target, { recursive: true });
     writeFileSync(join(localPlugin, 'plugin.json'), JSON.stringify({ version }));
-    writeFileSync(join(root, 'headless-services', 'pom.xml'), '<project/>');
-    writeFileSync(join(root, 'headless-services', 'mvnw'), `#!/bin/sh\nprintf "Maven build output\\n"\nmkdir -p spring-boot-language-server-standalone/target\nprintf built > spring-boot-language-server-standalone/target/test-standalone-exec.jar\n`);
-    chmodSync(join(root, 'headless-services', 'mvnw'), 0o755);
+    writeFileSync(join(services, 'pom.xml'), '<project/>');
+    writeFileSync(join(target, 'stale-9.9.9-standalone-exec.jar'), 'stale');
+    writeFileSync(join(services, 'fake-maven.cjs'), String.raw`
+const fs = require('fs');
+const path = require('path');
+const args = process.argv.slice(2);
+fs.writeFileSync(process.env.FAKE_MAVEN_ARGS, JSON.stringify(args));
+console.error('Maven build output');
+if (process.env.FAKE_MAVEN_MARKER) {
+    const marker = process.env.FAKE_MAVEN_MARKER;
+    fs.mkdirSync(marker);
+    process.on('exit', () => fs.rmdirSync(marker));
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 350);
+}
+const target = path.join(process.cwd(), 'spring-boot-language-server-standalone', 'target');
+if (args.includes('clean')) {
+    fs.rmSync(target, { recursive: true, force: true });
+}
+fs.mkdirSync(target, { recursive: true });
+const artifacts = JSON.parse(process.env.FAKE_MAVEN_ARTIFACTS || '[]');
+for (const artifact of artifacts) {
+    fs.writeFileSync(path.join(target, artifact), 'built');
+}
+`);
+    // Both wrappers execute the same Node fake: native Windows uses mvnw.cmd, POSIX uses mvnw.
+    writeFileSync(join(services, 'mvnw'), '#!/usr/bin/env node\nrequire("./fake-maven.cjs");\n');
+    chmodSync(join(services, 'mvnw'), 0o755);
+    writeFileSync(join(services, 'mvnw.cmd'), `@echo off\r\n"${process.execPath}" "%~dp0fake-maven.cjs" %*\r\n`);
+    return { localPlugin, target, mavenArgs };
+}
+
+async function runSourceFallback(root, localPlugin, mavenArgs, artifacts, destination = dest, marker) {
+    const script = `require(${JSON.stringify(join(pluginRoot, 'install.js'))}).ensureJar({
+        pluginRoot: ${JSON.stringify(localPlugin)}, dest: ${JSON.stringify(destination)}
+    }).then(result => process.stdout.write(JSON.stringify(result))).catch(error => {
+        console.error(error); process.exitCode = 1;
+    });`;
+    const output = await new Promise((resolve) => {
+        execFile(process.execPath, ['-e', script], {
+            env: {
+                ...process.env,
+                SPRING_TOOLS_LS_DOWNLOAD_BASE: base,
+                SPRING_TOOLS_SOURCE_DIR: root,
+                FAKE_MAVEN_ARGS: mavenArgs,
+                FAKE_MAVEN_MARKER: marker,
+                FAKE_MAVEN_ARTIFACTS: JSON.stringify(artifacts),
+            },
+        }, (error, stdout, stderr) => resolve({ error, stdout, stderr }));
+    });
+    return { ...output, args: existsSync(mavenArgs) ? JSON.parse(readFileSync(mavenArgs, 'utf8')) : [] };
+}
+
+test('fallback builds for separate destinations serialize on their shared checkout', async (t) => {
+    if (skipWithoutLoopback(t)) return;
+    state.mode = 'missing';
+    const root = mkdtempSync(join(tmpdir(), 'spring-tools-source-'));
     try {
-        const script = `require(${JSON.stringify(join(pluginRoot, 'install.js'))}).ensureJar({
-            pluginRoot: ${JSON.stringify(localPlugin)}, dest: ${JSON.stringify(dest)}
-        }).then(result => process.stdout.write(JSON.stringify(result))).catch(error => {
-            console.error(error); process.exitCode = 1;
-        });`;
-        const output = await new Promise((resolve, reject) => {
-            execFile(process.execPath, ['-e', script], {
-                env: { ...process.env, SPRING_TOOLS_LS_DOWNLOAD_BASE: base, SPRING_TOOLS_SOURCE_DIR: root },
-            }, (error, stdout, stderr) => error ? reject(error) : resolve({ stdout, stderr }));
-        });
+        const { localPlugin } = sourceCheckoutWithFakeMaven(root);
+        const outputs = await Promise.all(['first', 'second'].map(name =>
+            runSourceFallback(root, localPlugin, join(root, name + '-args'), [name + '-standalone-exec.jar'],
+                join(dest, name), join(root, 'active-build'))));
+        for (const output of outputs) {
+            assert.ifError(output.error);
+            assert.equal(readFileSync(JSON.parse(output.stdout).jarPath, 'utf8'), 'built');
+        }
+        assert.equal(existsSync(join(root, 'headless-services', '.spring-tools-build.lock')), false);
+    } finally {
+        rmSync(root, { recursive: true, force: true });
+    }
+});
+
+test('source fallback runs a clean package and installs exactly the newly built JAR', async (t) => {
+    if (skipWithoutLoopback(t)) return;
+    state.mode = 'missing';
+    const root = mkdtempSync(join(tmpdir(), 'spring-tools-source-'));
+    const { localPlugin, target, mavenArgs } = sourceCheckoutWithFakeMaven(root);
+    try {
+        const output = await runSourceFallback(root, localPlugin, mavenArgs, ['test-standalone-exec.jar']);
+        assert.ifError(output.error);
         const result = JSON.parse(output.stdout);
         assert.equal(result.status, 'built');
         assert.match(output.stderr, /Maven build output/);
         assert.equal(readFileSync(result.jarPath, 'utf8'), 'built');
+        assert.deepEqual(output.args.slice(-2), ['clean', 'package']);
+        assert.equal(existsSync(join(target, 'stale-9.9.9-standalone-exec.jar')), false, 'clean must remove stale artifacts');
+        assert.deepEqual(leftovers(), []);
+    } finally {
+        rmSync(root, { recursive: true, force: true });
+    }
+});
+
+test('source fallback refuses multiple executable JAR versions instead of selecting one lexicographically', async (t) => {
+    if (skipWithoutLoopback(t)) return;
+    state.mode = 'missing';
+    const root = mkdtempSync(join(tmpdir(), 'spring-tools-source-'));
+    const { localPlugin, mavenArgs } = sourceCheckoutWithFakeMaven(root);
+    try {
+        const output = await runSourceFallback(root, localPlugin, mavenArgs, [
+            'standalone-2.9.0-standalone-exec.jar',
+            'standalone-2.10.0-standalone-exec.jar',
+        ]);
+        assert.equal(output.error?.code, 1);
+        assert.match(output.stderr, /expected exactly one standalone executable JAR/);
+        assert.match(output.stderr, /found 2/);
+        assert.match(output.stderr, /standalone-2\.9\.0-standalone-exec\.jar/);
+        assert.match(output.stderr, /standalone-2\.10\.0-standalone-exec\.jar/);
+        assert.equal(existsSync(join(dest, JAR_NAME)), false);
+        assert.deepEqual(leftovers(), []);
+    } finally {
+        rmSync(root, { recursive: true, force: true });
+    }
+});
+
+test('source fallback fails clearly when Maven produces no executable JAR', async (t) => {
+    if (skipWithoutLoopback(t)) return;
+    state.mode = 'missing';
+    const root = mkdtempSync(join(tmpdir(), 'spring-tools-source-'));
+    const { localPlugin, mavenArgs } = sourceCheckoutWithFakeMaven(root);
+    try {
+        const output = await runSourceFallback(root, localPlugin, mavenArgs, []);
+        assert.equal(output.error?.code, 1);
+        assert.match(output.stderr, /expected exactly one standalone executable JAR/);
+        assert.match(output.stderr, /found 0/);
+        assert.equal(existsSync(join(dest, JAR_NAME)), false);
         assert.deepEqual(leftovers(), []);
     } finally {
         rmSync(root, { recursive: true, force: true });
@@ -294,11 +534,7 @@ test('HTTPS requests reuse the established CONNECT tunnel', () => {
 
 test('recovers immediately when the installer that owns the lock has exited', async (t) => {
     if (skipWithoutLoopback(t)) return;
-    const exited = spawnSync(process.execPath, ['-e', 'process.stdout.write(String(process.pid))'], { encoding: 'utf8' });
-    assert.equal(exited.status, 0, exited.stderr);
-    const deadPid = Number(exited.stdout);
-    assert.ok(Number.isSafeInteger(deadPid) && deadPid > 0);
-
+    const deadPid = exitedProcessPid();
     const lockPath = join(dest, `${JAR_NAME}.lock`);
     writeFileSync(lockPath, `${deadPid} ${new Date().toISOString()}\n`);
     const result = await ensureJar({ pluginRoot, dest, log: quiet });

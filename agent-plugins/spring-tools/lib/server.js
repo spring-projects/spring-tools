@@ -116,7 +116,7 @@ async function start() {
     /** @type {NodeJS.Timeout | undefined} */
     let forceKillTimer;
     /** @type {NodeJS.Signals[]} */
-    const shutdownSignals = ['SIGINT', 'SIGTERM', 'SIGQUIT'];
+    const shutdownSignals = ['SIGINT', 'SIGTERM', 'SIGQUIT', 'SIGHUP'];
     for (const signal of shutdownSignals) {
         process.once(signal, () => {
             shutdownSignal = signal;

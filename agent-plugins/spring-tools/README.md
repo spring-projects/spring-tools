@@ -7,6 +7,7 @@ Unlike the VS Code extension, this plugin uses the **standalone** variant of the
 ## Requirements
 
 - Java 21+ — found via `SPRING_TOOLS_JAVA`, then `$JAVA_HOME/bin/java`, then `java` on `PATH` (the first candidate that reports Java 21 or newer is used)
+- Node.js 22+ on `PATH` — used by the installer, launcher and MCP configuration
 - Maven or Gradle projects in your workspace
 - Claude Code, GitHub Copilot CLI 1.0.83+, Codex CLI, or OpenCode
 
@@ -307,9 +308,15 @@ The codes come from the `*ProblemType` enums of the language server (`Boot2JavaP
 
 ### Keeping the playbooks consistent
 
-`agent-plugins/tools/` contains a Node.js checker and tests (Node 20+, no dependencies) that keep the playbooks and the plugin configuration in sync with the language server. Run them from the repository root:
+`agent-plugins/tools/` contains Node.js checks and tests (Node 22+; CI uses Node 26 LTS) that keep the playbooks and the plugin configuration in sync with the language server. The checks have no runtime dependencies; TypeScript and the Node.js type declarations are development dependencies used to check the published JavaScript. Run them from the repository root:
 
 ```bash
+# install the development dependencies used for strict JavaScript type checking
+npm ci --prefix agent-plugins/tools
+
+# type-check install.js, launcher.js and their modules with TypeScript (no emitted files)
+npm --prefix agent-plugins/tools run typecheck
+
 # every code has a playbook, no orphan files, structure/cross-references valid, TODO table in sync
 node agent-plugins/tools/check-explanations.mjs --require-all --todo
 

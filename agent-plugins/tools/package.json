@@ -5,11 +5,16 @@
   "description": "Development checks for the Spring Tools agent plugin (explanation playbooks, plugin configuration). Not part of the published plugin.",
   "license": "EPL-1.0",
   "engines": {
-    "node": ">=20"
+    "node": ">=22"
   },
   "scripts": {
     "check": "node check-explanations.mjs --require-all --todo && node check-plugin-config.mjs",
     "check:links": "node check-explanations.mjs --require-all --links",
-    "test": "node --test --test-reporter=tap \"test/*.test.mjs\""
+    "test": "node --test --test-reporter=tap \"test/*.test.mjs\"",
+    "typecheck": "tsc -p ../jsconfig.json"
+  },
+  "devDependencies": {
+    "@types/node": "^26.0.0",
+    "typescript": "^5.8.0"
   }
 }

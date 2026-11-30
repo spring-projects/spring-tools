@@ -19,6 +19,8 @@ on:
       - 'headless-services/commons/commons-yaml/src/main/java/org/springframework/ide/vscode/commons/yaml/reconcile/YamlSchemaProblems.java'
       - 'headless-services/spring-boot-language-server/src/main/java/org/springframework/ide/vscode/boot/mcp/**'
       - 'headless-services/spring-boot-language-server-standalone/src/main/java/**'
+      - '.github/workflows/release-standalone-ls.yml'
+      - '.github/workflows/snapshot-standalone-ls.yml'
       - '.github/workflows/agent-plugin-check.yml'
   pull_request:
     paths:
@@ -30,6 +32,8 @@ on:
       - 'headless-services/commons/commons-yaml/src/main/java/org/springframework/ide/vscode/commons/yaml/reconcile/YamlSchemaProblems.java'
       - 'headless-services/spring-boot-language-server/src/main/java/org/springframework/ide/vscode/boot/mcp/**'
       - 'headless-services/spring-boot-language-server-standalone/src/main/java/**'
+      - '.github/workflows/release-standalone-ls.yml'
+      - '.github/workflows/snapshot-standalone-ls.yml'
       - '.github/workflows/agent-plugin-check.yml'
   workflow_dispatch:
     inputs:
@@ -90,7 +94,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # 7.0.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # 7.1.0
         with:
-          node-version: 22
+          node-version: 26
+      - name: Install plugin tooling dependencies
+        run: npm ci --prefix agent-plugins/tools --no-audit --no-fund --ignore-scripts
+      - name: Type-check installer and launcher JavaScript
+        run: npm --prefix agent-plugins/tools run typecheck
       - name: Check explanation playbooks (coverage, structure, cross-references, coverage table)
         run: node agent-plugins/tools/check-explanations.mjs --require-all --todo
       - name: Check plugin configuration and cross-host adapters
@@ -111,7 +119,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # 7.0.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # 7.1.0
         with:
-          node-version: 22
+          node-version: 26
       - name: Check that every documentation link in the playbooks returns HTTP 200
         run: node agent-plugins/tools/check-explanations.mjs --require-all --links
 
@@ -122,7 +130,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # 7.0.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # 7.1.0
         with:
-          node-version: 22
+          node-version: 26
       - name: Install the Claude Code CLI into a temporary prefix
         run: npm install --no-audit --no-fund --prefix "$RUNNER_TEMP/claude-code" @anthropic-ai/claude-code@latest
       - name: Validate the plugin manifest (no login required)
@@ -138,7 +146,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # 7.0.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # 7.1.0
         with:
-          node-version: 22
+          node-version: 26
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # 6.3.0
         with:
           java-version: '25'
@@ -166,7 +174,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # 7.0.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # 7.1.0
         with:
-          node-version: 22
+          node-version: 26
       - name: Install the Claude Code CLI into a temporary prefix
         run: npm install --no-audit --no-fund --prefix "$RUNNER_TEMP/claude-code" @anthropic-ai/claude-code@latest
       - name: Run the eval suite against the recorded MCP mocks (the language server is not started)
@@ -207,7 +215,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # 7.0.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # 7.1.0
         with:
-          node-version: 22
+          node-version: 26
       - name: Install GitHub Copilot CLI
         run: npm install -g --no-audit --no-fund @github/copilot
       - name: Run the eval suite against the recorded MCP mocks
@@ -233,7 +241,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # 7.0.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # 7.1.0
         with:
-          node-version: 22
+          node-version: 26
       - name: Install Codex CLI
         run: npm install -g --no-audit --no-fund @openai/codex
       - name: Run the eval suite against the recorded MCP mocks
@@ -267,7 +275,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # 7.0.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # 7.1.0
         with:
-          node-version: 22
+          node-version: 26
       - name: Install OpenCode 2
         run: npm install -g --no-audit --no-fund @opencode/cli@2
       - name: Run the eval suite against the recorded MCP mocks

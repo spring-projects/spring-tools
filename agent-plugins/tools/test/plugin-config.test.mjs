@@ -392,6 +392,14 @@ test('snapshot workflow updates the portable and Claude plugin manifest versions
     assert.match(workflow, /git add agent-plugins\/spring-tools\/\.claude-plugin\/plugin\.json agent-plugins\/spring-tools\/plugin\.json/);
 });
 
+test('agent plugin checks run for publishing workflow changes', () => {
+    const workflow = readFileSync(join(repoRoot, '.github', 'workflows', 'agent-plugin-check.yml'), 'utf8');
+    for (const name of ['release-standalone-ls.yml', 'snapshot-standalone-ls.yml']) {
+        const trigger = `      - '.github/workflows/${name}'`;
+        assert.equal(workflow.split(trigger).length - 1, 2, `${name} must trigger both push and pull-request checks`);
+    }
+});
+
 test('the portable manifest explicitly disables Codex hook discovery', () => {
     const portable = JSON.parse(readFileSync(join(pluginDir, 'plugin.json'), 'utf8'));
     assert.deepEqual(checkCodexHookSurface(portable), []);

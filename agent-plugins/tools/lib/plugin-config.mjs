@@ -25,6 +25,7 @@ export const MCP_SERVER_NAME = 'spring-tools-mcp';
 export const PLUGIN_NAME = 'spring-tools';
 export const HOOK_SERVER = `plugin:${PLUGIN_NAME}:${MCP_SERVER_NAME}`;
 export const SCOPED_TOOL_PREFIX = `mcp__plugin_${PLUGIN_NAME}_${MCP_SERVER_NAME}__`;
+export const SCOPED_TOOL_WILDCARD = `${SCOPED_TOOL_PREFIX}*`;
 export const COPILOT_DIR = 'com.github.copilot';
 export const CODEX_CATALOG_PATH = '.agents/plugins/marketplace.json';
 export const CODEX_MARKETPLACE_NAME = 'spring-tools-local';
@@ -574,7 +575,7 @@ export function checkEvals(evalsDir, tools, skillNames, agentNames) {
             if (tool.startsWith('mcp__') && !tool.startsWith(SCOPED_TOOL_PREFIX)) {
                 errors.push(`${graderWhere}: MCP tool '${tool}' is not scoped with '${SCOPED_TOOL_PREFIX}'`);
             }
-            if (tool.startsWith(SCOPED_TOOL_PREFIX) && !tools.has(tool.slice(SCOPED_TOOL_PREFIX.length))) {
+            if (tool.startsWith(SCOPED_TOOL_PREFIX) && tool !== SCOPED_TOOL_WILDCARD && !tools.has(tool.slice(SCOPED_TOOL_PREFIX.length))) {
                 errors.push(`${graderWhere}: MCP tool '${tool}' does not exist`);
             }
             if (data.input_match !== undefined) {
@@ -602,8 +603,9 @@ export function checkEvals(evalsDir, tools, skillNames, agentNames) {
             if (tool === 'Agent' && data.input_match) {
                 if (!agentNames.includes(data.input_match)) {
                     errors.push(`evals/${name}/graders/${grader}: agent '${data.input_match}' does not exist`);
+                } else if (min > 0) {
+                    coveredAgents.add(data.input_match);
                 }
-                coveredAgents.add(data.input_match);
             }
         }
         const caseMocks = join(caseDir, 'mocks', MCP_SERVER_NAME);

@@ -554,7 +554,15 @@ test('the eval suite mocks every MCP tool and keeps diagnostic recordings comple
     }
 });
 
-test('negative control: a broken eval suite is rejected', () => {
+test('diagnostic-driven review cases include the required constructor finding', () => {
+    for (const name of ['validate-finds-spring-problems', 'spring-review-skill', 'reviewer-agent-reviews-project']) {
+        const recording = join(evalsDir, name, 'mocks', 'spring-tools-mcp', 'getProjectDiagnostics.md');
+        assert.ok(existsSync(recording), `${name} needs a diagnostic override to satisfy its grader`);
+        assert.match(readFileSync(recording, 'utf8'), /JAVA_AUTOWIRED_CONSTRUCTOR/, `${name} must include the expected constructor finding`);
+    }
+});
+
+test('negative control: a broken eval suite and negative-only Agent coverage are rejected', () => {
     const dir = mkdtempSync(join(tmpdir(), 'spring-tools-evals-'));
     try {
         mkdirSync(join(dir, 'mocks', 'spring-tools-mcp'), { recursive: true });
@@ -567,6 +575,7 @@ test('negative control: a broken eval suite is rejected', () => {
         writeFileSync(join(dir, 'bad-refs', 'graders', 'tool.md'), `---\ntype: tool_used\ntool: ${SCOPED_TOOL_PREFIX}getNothing\n---\n`);
         writeFileSync(join(dir, 'bad-refs', 'graders', 'skill.md'), '---\ntype: tool_used\ntool: Skill\ninput_match: \'"skill"\\s*:\\s*"(?:[\\w-]+:)?nonexistent"\'\n---\n');
         writeFileSync(join(dir, 'bad-refs', 'graders', 'agent.md'), '---\ntype: tool_used\ntool: Agent\ninput_match: ghost-agent\n---\n');
+        writeFileSync(join(dir, 'bad-refs', 'graders', 'negative-agent.md'), '---\ntype: tool_used\ntool: Agent\ninput_match: spring-reviewer\nmin: 0\nmax: 0\n---\n');
         writeFileSync(join(dir, 'bad-refs', 'graders', 'untyped.md'), 'PASS if anything.\n');
         const errors = checkEvals(dir, tools, ['validate'], ['spring-reviewer']);
         const expect = (pattern) => assert.ok(errors.some((error) => pattern.test(error)), `expected an error matching ${pattern}, got:\n${errors.join('\n')}`);
@@ -580,6 +589,73 @@ test('negative control: a broken eval suite is rejected', () => {
         expect(/untyped\.md: no type/);
         expect(/skill 'validate' has no case/);
         expect(/agent 'spring-reviewer' has no case/);
+    } finally {
+        rmSync(dir, { recursive: true, force: true });
+    }
+});
+
+test('the mock MCP server enforces exact, wildcard and allowed-array argument constraints', (t) => {
+    const dir = mkdtempSync(join(tmpdir(), 'spring-tools-mock-expect-'));
+    const server = join(here, '..', 'evals', 'mock-mcp-server.mjs');
+    try {
+        writeFileSync(join(dir, 'findBeans.md'), `---
+expect:
+  projectName: sf7-validation
+  typeName: string
+  project: [spring-boot, spring-framework]
+---
+recorded response
+`);
+        writeFileSync(join(dir, '_tools.json'), JSON.stringify({ tools: [{
+            name: 'findBeans',
+            inputSchema: {
+                type: 'object',
+                additionalProperties: false,
+                properties: {
+                    projectName: { type: 'string' },
+                    typeName: { type: 'string' },
+                    project: { type: 'string' },
+                },
+                required: ['projectName', 'typeName', 'project'],
+            },
+        }] }));
+        const requests = [
+            { id: 1, arguments: { projectName: 'sf7-validation', typeName: 'com.example.Controller', project: 'spring-boot' } },
+            { id: 2, arguments: { projectName: 'wrong-project', typeName: 'com.example.Controller', project: 'spring-boot' } },
+            { id: 3, arguments: { projectName: 'sf7-validation', project: 'spring-boot' } },
+            { id: 4, arguments: { projectName: 'sf7-validation', typeName: 42, project: 'spring-framework' } },
+            { id: 5, arguments: { projectName: 'sf7-validation', typeName: 'com.example.Controller', project: 'spring-data-jpa' } },
+            { id: 6, arguments: { projectName: 'sf7-validation', typeName: 'com.example.Controller', project: 'spring-framework' } },
+            { id: 7, arguments: { projectName: 'sf7-validation', typeName: 'com.example.Controller', project: 'spring-boot', unexpected: true } },
+        ].map(({ id, arguments: args }) => ({ jsonrpc: '2.0', id, method: 'tools/call', params: { name: 'findBeans', arguments: args } }));
+        const result = spawnSync(process.execPath, [server], {
+            encoding: 'utf8',
+            input: `${requests.map((request) => JSON.stringify(request)).join('\n')}\n`,
+            env: { ...process.env, EVAL_MOCK_DIRS: dir },
+        });
+        if (result.error?.code === 'EPERM') {
+            t.skip('sandbox denies child process creation');
+            return;
+        }
+        assert.equal(result.status, 0, result.stderr);
+        const replies = new Map(result.stdout.trim().split('\n').map((line) => {
+            const reply = JSON.parse(line);
+            return [reply.id, reply.result];
+        }));
+        for (const id of [1, 6]) {
+            assert.equal(replies.get(id).isError, undefined);
+            assert.equal(replies.get(id).content[0].text, 'recorded response');
+        }
+        assert.equal(replies.get(2).isError, true);
+        assert.match(replies.get(2).content[0].text, /projectName.*expected "sf7-validation".*wrong-project/);
+        assert.equal(replies.get(3).isError, true);
+        assert.match(replies.get(3).content[0].text, /missing argument 'typeName'.*any string/);
+        assert.equal(replies.get(4).isError, true);
+        assert.match(replies.get(4).content[0].text, /typeName.*expected any string.*42/);
+        assert.equal(replies.get(5).isError, true);
+        assert.match(replies.get(5).content[0].text, /project.*spring-boot.*spring-framework.*spring-data-jpa/);
+        assert.equal(replies.get(7).isError, true);
+        assert.match(replies.get(7).content[0].text, /unexpected argument 'unexpected'/);
     } finally {
         rmSync(dir, { recursive: true, force: true });
     }
@@ -614,9 +690,9 @@ test('Copilot eval tool graders honor positive and negative occurrence bounds', 
     assert.equal(toolGradePasses({ type: 'tool_used', tool: 'Skill', min: 2, max: 3 }, trace), false);
 });
 
-test('Copilot evals select custom agents using the file-derived ID without plugin namespacing', () => {
-    assert.equal(copilotAgentId('spring-reviewer'), 'spring-reviewer');
-    assert.equal(copilotAgentId('spring-tools:spring-reviewer'), undefined);
+test('Copilot evals select custom agents using the plugin-qualified, file-derived ID', () => {
+    assert.equal(copilotAgentId('spring-reviewer'), 'spring-tools:spring-reviewer');
+    assert.equal(copilotAgentId('spring-tools:spring-reviewer'), 'spring-tools:spring-reviewer');
     assert.equal(copilotAgentId('spring-reviewer --evil'), undefined);
 });
 

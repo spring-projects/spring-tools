@@ -280,7 +280,7 @@
     },
     {
       "name": "findRequestMappingsByMethod",
-      "description": "Find request mappings by HTTP method (GET, POST, PUT, DELETE, PATCH, etc.).\nReturns all endpoints that handle the specified HTTP method.\n",
+      "description": "Find request mappings by HTTP method (GET, POST, PUT, DELETE, PATCH, QUERY, etc.).\nReturns all endpoints that handle the specified HTTP method.\n",
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
@@ -292,7 +292,7 @@
           },
           "httpMethod": {
             "type": "string",
-            "description": "the HTTP method to filter by (e.g., 'GET', 'POST', 'PUT', 'DELETE', 'PATCH')"
+            "description": "the HTTP method to filter by (e.g., 'GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'QUERY')"
           }
         },
         "required": [

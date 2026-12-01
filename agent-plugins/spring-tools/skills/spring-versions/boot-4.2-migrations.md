@@ -1,0 +1,7 @@
+# Spring Boot 4.2 migration checks
+
+Use the [Boot 4.2 dependency management](https://docs.spring.io/spring-boot/4.2/appendix/dependency-versions/coordinates.html) to align dependencies such as Framework 7.1, Security 7.2, Data 2026.1, and AMQP and Kafka 4.2. Check the separate release trains for projects using [Spring Cloud 2026.0](https://spring.io/blog/2026/11/20/spring-cloud-2026-0-0-has-been-released/), [Spring AI 2.1](https://spring.io/blog/2026/11/20/spring-ai-2-1-0-GA-available-now/), or [Spring Modulith 2.2](https://spring.io/blog/2026/11/19/spring-modulith-2-2-ga-2-1-3-and-2-0-10-released/).
+
+- Check removed APIs and renamed configuration properties, especially forwarded headers, servlet Tomcat settings, and the `EnvironmentPostProcessor` package and registration key. [Boot 4.2 release notes](https://github.com/spring-projects/spring-boot/wiki/Spring-Boot-4.2-Release-Notes)
+- For existing RabbitMQ AMQP 0.9 projects, switch to `spring-boot-starter-rabbitmq` and update Boot RabbitMQ imports. Boot 4.2 uses `spring-boot-starter-amqp` for generic AMQP 1.0. [AMQP migration](https://github.com/spring-projects/spring-boot/wiki/Spring-Boot-4.2-Release-Notes#amqp-09-support-moved)
+- Check for deprecated `RestTemplate` and `TestRestTemplate` support and consult the Framework and Security notes for changes that affect your project. [Framework 7.1 release notes](https://github.com/spring-projects/spring-framework/wiki/Spring-Framework-7.1-Release-Notes) · [Security 7.2 changes](https://docs.spring.io/spring-security/reference/7.2/whats-new.html)

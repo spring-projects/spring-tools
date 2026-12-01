@@ -66,6 +66,7 @@ public final class AnnotationParamSpelExtractor {
 	private static final String SPRING_GATEWAY_HEADER = "org.springframework.integration.annotation.GatewayHeader";
 	private static final String SPRING_MESSAGING_GATEWAY = "org.springframework.integration.annotation.MessagingGateway";
 
+	private static final String SPRING_AMQP_LISTENER = "org.springframework.amqp.client.annotation.AmqpListener";
 	private static final String SPRING_RABBIT_LISTENER = "org.springframework.amqp.rabbit.annotation.RabbitListener";
 	private static final String SPRING_AMQP_QUEUE = "org.springframework.amqp.rabbit.annotation.Queue";
 	private static final String SPRING_AMQP_EXCHANGE = "org.springframework.amqp.rabbit.annotation.Exchange";
@@ -120,9 +121,14 @@ public final class AnnotationParamSpelExtractor {
 				"defaultReplyTimeout");
 
 		// spring-amqp
+		template(extractors, SPRING_AMQP_LISTENER, "id", "containerFactory", "addresses", "initialCredits",
+				"returnExceptions", "defaultRequeueRejected", "errorHandler", "concurrency", "autoStartup", "executor",
+				"autoAccept", "replyPostProcessor", "messageConverter", "headerMapper", "replyContentType",
+				"receiveTimeout", "gracefulShutdownPeriod");
 		template(extractors, SPRING_RABBIT_LISTENER, "id", "containerFactory", "queues", "priority", "admin", "group",
 				"concurrency", "autoStartup", "returnExceptions", "errorHandler", "executor", "ackMode",
-				"replyPostProcessor", "messageConverter", "replyContentType", "converterWinsContentType", "batch");
+				"replyPostProcessor", "messageConverter", "replyContentType", "converterWinsContentType", "batchSize",
+				"batchReceiveTimeout");
 		template(extractors, SPRING_AMQP_QUEUE, "value", "name", "durable", "exclusive", "autoDelete",
 				"ignoreDeclarationExceptions", "declare", "admins");
 		template(extractors, SPRING_AMQP_EXCHANGE, "value", "name", "type", "durable", "autoDelete", "internal",
@@ -132,7 +138,7 @@ public final class AnnotationParamSpelExtractor {
 		// spring-kafka
 		template(extractors, SPRING_KAFKA_LISTENER, "id", "containerFactory", "topics", "topicPattern",
 				"containerGroup", "errorHandler", "groupId", "clientIdPrefix", "concurrency", "autoStartup",
-				"properties", "contentTypeConverter", "batch", "filter", "info", "containerPostProcessor");
+				"properties", "contentTypeConverter", "filter", "info", "containerPostProcessor", "ackMode");
 
 		// spring-retry
 		optionalTemplate(extractors, SPRING_RETRY_RETRYABLE, "maxAttemptsExpression", "exceptionExpression");

@@ -60,7 +60,7 @@ Note that `name` is also used to derive the main application class file. A hyphe
 - **Data**: `data-jpa`, `data-mongodb`, `data-redis`, `jdbc`
 - **Database drivers**: `h2`, `postgresql`, `mysql`
 - **Security**: `security`, `oauth2-client`, `oauth2-resource-server`
-- **Messaging**: `amqp` (RabbitMQ), `kafka`, `mail`
+- **Messaging**: `rabbitmq` (RabbitMQ), `kafka`, `mail`
 - **Validation / DevTools / Ops**: `validation`, `devtools`, `actuator`, `lombok`, `docker-compose`, `testcontainers`
 - **Cloud**: `cloud-config-client`, `cloud-eureka` (Eureka **client**), `cloud-eureka-server` (Eureka **server**)
 - **AI**: Spring AI dependency IDs (e.g. for OpenAI, Ollama, Anthropic, vector stores) change frequently between Boot versions. ALWAYS verify them via the `/dependencies` endpoint below rather than guessing.

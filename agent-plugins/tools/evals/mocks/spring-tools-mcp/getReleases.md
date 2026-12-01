@@ -1,6 +1,6 @@
 ---
 expect:
-  project: string
+  project: spring-boot
 ---
 [
   {
@@ -9,33 +9,18 @@ expect:
     "current": false
   },
   {
-    "version": "4.0.8",
+    "version": "4.0.10",
     "status": "GENERAL_AVAILABILITY",
     "current": false
   },
   {
-    "version": "4.0.9-SNAPSHOT",
-    "status": "SNAPSHOT",
+    "version": "4.1.3",
+    "status": "GENERAL_AVAILABILITY",
     "current": false
   },
   {
-    "version": "4.1.1",
+    "version": "4.2.0",
     "status": "GENERAL_AVAILABILITY",
     "current": true
-  },
-  {
-    "version": "4.1.2-SNAPSHOT",
-    "status": "SNAPSHOT",
-    "current": false
-  },
-  {
-    "version": "4.2.0-M2",
-    "status": "PRERELEASE",
-    "current": false
-  },
-  {
-    "version": "4.2.0-SNAPSHOT",
-    "status": "SNAPSHOT",
-    "current": false
   }
 ]

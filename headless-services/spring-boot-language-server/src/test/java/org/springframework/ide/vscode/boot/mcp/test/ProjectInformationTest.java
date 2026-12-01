@@ -101,10 +101,10 @@ public class ProjectInformationTest {
 		Version bootVersion = projectInformation.getSpringBootVersion(project.getElementName());
 
 		assertNotNull(bootVersion);
-		assertEquals(3, bootVersion.getMajor());
-		assertEquals(5, bootVersion.getMinor());
-		assertEquals(6, bootVersion.getPatch());
-		assertEquals("3.5.6", bootVersion.toString());
+		assertEquals(4, bootVersion.getMajor());
+		assertEquals(2, bootVersion.getMinor());
+		assertEquals(0, bootVersion.getPatch());
+		assertEquals("4.2.0", bootVersion.toString());
 	}
 
 	@Test
@@ -123,20 +123,20 @@ public class ProjectInformationTest {
 		assertTrue(classpath.size() > 0);
 
 		Library springBoot = classpath.stream()
-				.filter(lib -> lib.name() != null && lib.name().contains("spring-boot-3"))
+				.filter(lib -> lib.name() != null && lib.name().contains("spring-boot-4"))
 				.findFirst()
 				.orElse(null);
 
 		assertNotNull(springBoot);
-		assertEquals("3.5.6", springBoot.version());
+		assertEquals("4.2.0", springBoot.version());
 
-		assertTrue(classpath.stream().anyMatch(lib -> lib.name().contains("spring-boot-starter-web")));
+		assertTrue(classpath.stream().anyMatch(lib -> lib.name().contains("spring-boot-starter-webmvc")));
 		assertTrue(classpath.stream().anyMatch(lib -> lib.name().contains("spring-boot-starter-actuator")));
 		
 		Optional<Library> snakeyamlLib = classpath.stream().filter(lib -> lib.name().contains("snakeyaml")).findAny();
 		assertTrue(snakeyamlLib.isPresent());
 		
-		assertEquals("2.4", snakeyamlLib.get().version());
+		assertEquals("2.7", snakeyamlLib.get().version());
 	}
 
 	@Test

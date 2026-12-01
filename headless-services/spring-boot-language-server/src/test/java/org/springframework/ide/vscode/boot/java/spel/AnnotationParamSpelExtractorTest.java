@@ -334,6 +334,28 @@ public class AnnotationParamSpelExtractorTest {
 	}
 
 	@Test
+	void messagingListenerAttributes() throws Exception {
+		assertThat(extract("""
+				package org.test;
+
+				import org.springframework.amqp.client.annotation.AmqpListener;
+				import org.springframework.amqp.rabbit.annotation.RabbitListener;
+				import org.springframework.kafka.annotation.KafkaListener;
+
+				class A {
+					@AmqpListener(addresses = "#{listener.address}", adviceChain = "#{listener.advice}")
+					void amqp(String message) {}
+
+					@RabbitListener(batchSize = "#{listener.batchSize}", batchReceiveTimeout = "#{listener.batchReceiveTimeout}", batch = "#{listener.batch}")
+					void rabbit(String message) {}
+
+					@KafkaListener(ackMode = "#{listener.ackMode}", batch = "#{listener.batch}")
+					void kafka(String message) {}
+				}
+				""")).containsExactlyInAnyOrder("listener.address", "listener.batchSize", "listener.batchReceiveTimeout", "listener.ackMode");
+	}
+
+	@Test
 	void springRetryAnnotations() throws Exception {
 		assertThat(extract("""
 				package org.test;

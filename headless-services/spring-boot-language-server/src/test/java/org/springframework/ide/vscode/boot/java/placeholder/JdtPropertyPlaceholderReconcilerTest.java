@@ -11,13 +11,22 @@
 package org.springframework.ide.vscode.boot.java.placeholder;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import java.io.File;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 
 import org.apache.commons.io.FileUtils;
+import org.eclipse.jdt.core.dom.CompilationUnit;
 import org.eclipse.lsp4j.Diagnostic;
 import org.eclipse.lsp4j.TextDocumentIdentifier;
 import org.junit.jupiter.api.BeforeEach;
@@ -29,7 +38,18 @@ import org.springframework.ide.vscode.boot.app.SpringSymbolIndex;
 import org.springframework.ide.vscode.boot.bootiful.BootLanguageServerTest;
 import org.springframework.ide.vscode.boot.bootiful.IndexerTestConf;
 import org.springframework.ide.vscode.boot.editor.harness.AdHocPropertyHarness;
+import org.springframework.ide.vscode.boot.java.reconcilers.ReconcilingContext;
+import org.springframework.ide.vscode.boot.java.utils.CompilationUnitCache;
+import org.springframework.ide.vscode.boot.properties.reconcile.PropertyPlaceholderChecker;
+import org.springframework.ide.vscode.boot.properties.reconcile.PropertyPlaceholderChecker.KeyLookup;
+import org.springframework.ide.vscode.commons.Version;
+import org.springframework.ide.vscode.commons.java.IClasspath;
+import org.springframework.ide.vscode.commons.java.IJavaProject;
+import org.springframework.ide.vscode.commons.java.SpringProjectUtil;
 import org.springframework.ide.vscode.commons.languageserver.java.JavaProjectFinder;
+import org.springframework.ide.vscode.commons.languageserver.reconcile.DiagnosticSeverityProvider;
+import org.springframework.ide.vscode.commons.languageserver.reconcile.IProblemCollector;
+import org.springframework.ide.vscode.commons.protocol.java.Classpath.CPE;
 import org.springframework.ide.vscode.commons.util.UriUtil;
 import org.springframework.ide.vscode.commons.util.text.LanguageId;
 import org.springframework.ide.vscode.languageserver.testharness.Editor;
@@ -167,6 +187,55 @@ public class JdtPropertyPlaceholderReconcilerTest {
 					String escaped;
 				""");
 		editor.assertProblems("db.url|" + UNRESOLVED);
+	}
+
+	@Test
+	void defaultValuePlaceholdersAreIgnoredBeforeBoot42() throws Exception {
+		Editor editor = newEditor("""
+					A(@org.springframework.boot.context.properties.bind.DefaultValue("${db.url}") String value) {}
+				""");
+		editor.assertProblems();
+	}
+
+	@Test
+	void defaultValuePlaceholdersStartAtBoot42() {
+		assertFalse(JdtPropertyPlaceholderReconciler.supportsDefaultValuePlaceholders(null));
+		assertFalse(JdtPropertyPlaceholderReconciler.supportsDefaultValuePlaceholders(Version.parse("4.1.9")));
+		assertFalse(JdtPropertyPlaceholderReconciler.supportsDefaultValuePlaceholders(Version.parse("4.2.0-M1")));
+		assertTrue(JdtPropertyPlaceholderReconciler.supportsDefaultValuePlaceholders(Version.parse("4.2.0-M2")));
+		assertTrue(JdtPropertyPlaceholderReconciler.supportsDefaultValuePlaceholders(Version.parse("4.2.0")));
+	}
+
+	@Test
+	void defaultValuePlaceholderInsideSpelLikeTextIsChecked() throws Exception {
+		String source = """
+				package example.demo;
+
+				import org.springframework.boot.context.properties.bind.DefaultValue;
+
+				public class A {
+					A(@DefaultValue("#{${db.url}}") String value) {}
+				}
+				""";
+		var docUri = directory.toPath().resolve("src/main/java/example/demo/A.java").toUri();
+		IJavaProject bindingProject = projectFinder.find(new TextDocumentIdentifier(docUri.toString())).get();
+		CompilationUnit compilationUnit = CompilationUnitCache.parse2(source.toCharArray(), docUri.toString(), "A.java", bindingProject);
+
+		IJavaProject bootProject = mock(IJavaProject.class);
+		IClasspath classpath = mock(IClasspath.class);
+		when(bootProject.getClasspath()).thenReturn(classpath);
+		when(classpath.findBinaryLibraryByName(SpringProjectUtil.SPRING_BOOT))
+				.thenReturn(Optional.of(CPE.binary("spring-boot-4.2.0.jar")));
+		IProblemCollector problems = mock(IProblemCollector.class);
+		ReconcilingContext context = new ReconcilingContext(docUri.toString(), problems, true, true, List.of(), null);
+		PropertyPlaceholderChecker checker = mock(PropertyPlaceholderChecker.class);
+		KeyLookup lookup = mock(KeyLookup.class);
+		when(checker.lookupFor(bootProject)).thenReturn(lookup);
+		var reconciler = new JdtPropertyPlaceholderReconciler(checker, mock(DiagnosticSeverityProvider.class));
+
+		compilationUnit.accept(reconciler.createVisitor(bootProject, docUri, compilationUnit, context).orElseThrow());
+
+		verify(checker).check(eq("#{${db.url}}"), any(), eq(lookup), eq(problems));
 	}
 
 	@Test

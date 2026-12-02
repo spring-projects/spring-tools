@@ -96,7 +96,7 @@ jobs:
         with:
           node-version: 26
       - name: Install plugin tooling dependencies
-        run: npm ci --prefix agent-plugins/tools --no-audit --no-fund --ignore-scripts
+        run: npm install --prefix agent-plugins/tools --no-audit --no-fund --ignore-scripts
       - name: Type-check installer and launcher JavaScript
         run: npm --prefix agent-plugins/tools run typecheck
       - name: Check explanation playbooks (coverage, structure, cross-references, coverage table)

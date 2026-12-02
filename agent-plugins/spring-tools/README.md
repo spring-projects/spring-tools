@@ -332,7 +332,7 @@ The codes come from the `*ProblemType` enums of the language server (`Boot2JavaP
 
 ```bash
 # install the development dependencies used for strict JavaScript type checking
-npm ci --prefix agent-plugins/tools
+npm install --prefix agent-plugins/tools
 
 # type-check install.js, launcher.js and their modules with TypeScript (no emitted files)
 npm --prefix agent-plugins/tools run typecheck

@@ -100,7 +100,7 @@ Every diagnostic code needs an `explanations/<CODE>.md` playbook and a row in `r
 Run relevant checks from the repository root:
 
 ```bash
-npm ci --prefix agent-plugins/tools
+npm install --prefix agent-plugins/tools
 npm --prefix agent-plugins/tools run check       # Playbooks, TODO table, plugin config
 node agent-plugins/tools/check-plugin-config.mjs --cross-host
 npm --prefix agent-plugins/tools run check:links # External playbook links

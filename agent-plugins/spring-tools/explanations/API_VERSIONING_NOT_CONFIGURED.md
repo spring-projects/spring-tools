@@ -3,7 +3,7 @@ This warning indicates that you are using the `version` attribute in a Spring ma
 
 Spring needs to know whether the client will send the version in a request header, a query parameter, a URI path segment, or a media type parameter. If this is not configured globally, the versioning condition will not work correctly. API versioning is available as of Spring Framework 7.0 (Spring Boot 4.0).
 
-For more details, see the official documentation:
+For more details, see:
 - [Spring MVC: API Versioning](https://docs.spring.io/spring-framework/reference/web/webmvc-versioning.html) and the [MVC Config: API Version](https://docs.spring.io/spring-framework/reference/web/webmvc/mvc-config/api-version.html) section (see the linked equivalents for the reactive stack)
 - [Spring Boot: Servlet Web Applications - API Versioning](https://docs.spring.io/spring-boot/reference/web/servlet.html) (the `spring.mvc.apiversion.*` / `spring.webflux.apiversion.*` properties)
 - [`ApiVersionConfigurer` API](https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/web/servlet/config/annotation/ApiVersionConfigurer.html) (the methods available inside `configureApiVersioning`)
@@ -13,7 +13,7 @@ Before applying a fix, **you must determine if the project uses Spring Web MVC o
 
 You can fix this by configuring API versioning either through a Java configuration bean or via application properties.
 
-### Fix 1: Configure via Java Bean
+**Fix 1: Configure via Java Bean**
 If you already have a `@Configuration` class that implements the appropriate configurer, add the `configureApiVersioning` method to it. If not, create a new configuration class.
 
 **For Spring Web MVC:**
@@ -58,7 +58,7 @@ public class WebFluxConfig implements WebFluxConfigurer {
 
 *Note: by default a version is required once versioning is enabled (a request without one is rejected with a 400 response, `MissingApiVersionException`). Use `configurer.setDefaultVersion("1.0.0")` to fall back to a default instead (this automatically makes the version optional), `setVersionRequired(false)` to accept any version when none is sent, and `addSupportedVersions(...)` for versions that do not appear in any mapping. For `usePathSegment`, the segment must be declared as a URI variable in the mappings (e.g. `/api/{version}/...`); this resolver never resolves to `null` and therefore cannot yield to other resolvers.*
 
-### Fix 2: Configure via Application Properties / YAML
+**Fix 2: Configure via Application Properties / YAML**
 Alternatively, you can configure the versioning strategy directly in your `application.properties` or `application.yml` file. Choose the prefix based on your web stack (`spring.mvc` vs `spring.webflux`).
 
 **Available `use.*` properties (choose ONE):**

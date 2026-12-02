@@ -16,7 +16,8 @@
 //   node agent-plugins/tools/evals/run-with-copilot.mjs [--case <name>] [--model <model>] [--keep]
 //
 // Each case gets a throwaway workspace with the sf7-validation fixture and a throwaway copy of the
-// plugin whose MCP server is mock-mcp-server.mjs, so no language server and no network are needed.
+// plugin whose MCP server is mock-mcp-server.mjs, so the language server and Spring/Maven services
+// stay offline. Copilot model and LLM-judge calls still require provider network access and credentials.
 // The trace is read back from the Copilot debug log (tool calls) and the mock server (MCP calls),
 // then the recorded graders are applied: `tool_used` and `regex` locally, `llm` through one extra
 // Copilot call that answers PASS or FAIL.
@@ -107,7 +108,12 @@ function logTrace(logs) {
 function llmVerdict(grader, answer, workspace) {
     const prompt = judgePrompt(grader, answer);
     // Prompt mode requires an explicit permission mode. Keep the judge read-only even then.
-    const result = spawnSync(copilotCli, ['--allow-all-tools', '--available-tools=view', '--no-ask-user', '--no-custom-instructions', '--disable-builtin-mcps', '-p', prompt, '--silent'], { cwd: workspace, encoding: 'utf8', timeout: 300000 });
+    const result = spawnSync(copilotCli, ['--allow-all-tools', '--available-tools=view', '--no-ask-user', '--no-custom-instructions', '--disable-builtin-mcps', '-p', prompt, '--silent'], {
+        cwd: workspace,
+        encoding: 'utf8',
+        timeout: 300000,
+        env: { ...process.env, COPILOT_DISABLE_TELEMETRY: '1' },
+    });
     const verdict = (result.stdout ?? '').trim().toUpperCase();
     return { pass: result.status === 0 && verdict === 'PASS', raw: verdict.slice(0, 200) };
 }
@@ -159,7 +165,7 @@ try {
 
         // Copilot selects a custom agent through --agent instead of a delegation tool.
         const agentGrader = testCase.graders.find((g) => g.type === 'tool_used' && g.tool === 'Agent');
-        // Copilot custom-agent IDs are derived from the agent filename, not plugin-qualified.
+        // Copilot custom-agent IDs are plugin-qualified and derived from the agent filename.
         const agent = agentGrader ? copilotAgentId(agentGrader.input_match) : undefined;
 
         const timeout = Number(testCase.front.timeout_seconds ?? 600) * 1000;

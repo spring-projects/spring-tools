@@ -21,16 +21,62 @@ const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, '..', '..', '..');
 const runner = (name) => join(root, 'agent-plugins/tools/evals', name);
 
+const fakePrelude = `
+import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+const args = process.argv.slice(2);
+const judging = args.join(' ').includes('You are grading the answer');
+const valueAfter = (flag) => {
+    const index = args.indexOf(flag);
+    return index === -1 ? undefined : args[index + 1];
+};
+const writeAnswer = (text) => {
+    const output = valueAfter('--output-last-message');
+    if (output) writeFileSync(output, text + '\\n');
+};
+const emitCodexItem = (item) => console.log(JSON.stringify({ type: 'item.completed', item }));
+`;
+
+function shellQuote(value) {
+    return `'${value.replaceAll("'", `'"'"'`)}'`;
+}
+
+/** Node fakes need only a tiny platform launcher; the behavior itself is portable JavaScript. */
 function fakeHost(name, body) {
     const dir = mkdtempSync(join(tmpdir(), `spring-tools-${name}-eval-`));
-    const file = join(dir, name);
-    writeFileSync(file, `#!/bin/sh\n${body}\n`);
-    chmodSync(file, 0o755);
-    return { dir, file };
+    const script = join(dir, `${name}.mjs`);
+    const windowsHook = join(dir, 'windows-spawn-hook.cjs');
+    writeFileSync(script, `${fakePrelude}\n${body}\n`);
+    writeFileSync(windowsHook, `
+const childProcess = require('node:child_process');
+const { syncBuiltinESMExports } = require('node:module');
+const originalSpawnSync = childProcess.spawnSync;
+childProcess.spawnSync = (command, args, options) => originalSpawnSync(
+    command,
+    args,
+    typeof command === 'string' && command.toLowerCase().endsWith('.cmd')
+        ? { ...options, shell: true }
+        : options,
+);
+syncBuiltinESMExports();
+`);
+    const file = join(dir, process.platform === 'win32' ? `${name}.cmd` : name);
+    if (process.platform === 'win32') {
+        writeFileSync(file, `@echo off\r\n"${process.execPath}" "${script}" %*\r\n`);
+    } else {
+        writeFileSync(file, `#!/bin/sh\nexec ${shellQuote(process.execPath)} ${shellQuote(script)} "$@"\n`);
+        chmodSync(file, 0o755);
+    }
+    return { dir, file, windowsHook };
 }
 
 function runEval({ host, runnerName, caseName, env = {} }) {
-    return spawnSync(process.execPath, [runner(runnerName), '--case', caseName], {
+    const runnerPath = runner(runnerName);
+    const args = process.platform === 'win32'
+        ? ['--require', host.windowsHook, runnerPath, '--case', caseName]
+        : [runnerPath, '--case', caseName];
+    return spawnSync(process.execPath, args, {
         cwd: root,
         encoding: 'utf8',
         timeout: 60000,
@@ -51,135 +97,124 @@ function assertRunnerPassed(result) {
 }
 
 const codexReviewStub = `
-if [ "$1" = "--version" ]; then
-  echo 'codex 1.0.0-eval'
-  exit 0
-fi
-if [ -n "$CODEX_CONFIG_CAPTURE" ] && grep -q 'mock-mcp-server' "$CODEX_HOME/config.toml"; then
-  cp "$CODEX_HOME/config.toml" "$CODEX_CONFIG_CAPTURE"
-fi
-out=""
-prev=""
-for arg in "$@"; do
-  if [ "$prev" = "--output-last-message" ]; then out="$arg"; fi
-  prev="$arg"
-done
-case "$*" in
-  *"You are grading the answer"*)
-    if [ -n "$out" ]; then printf 'PASS\\n' > "$out"; fi
-    printf '%s\\n' '{"type":"item.completed","item":{"id":"j1","type":"agent_message","text":"PASS"}}'
-    ;;
-  *)
-    if [ -n "$out" ]; then printf 'Remove the redundant @Autowired constructor.\\n' > "$out"; fi
-    printf '%s\\n' '{"type":"item.completed","item":{"id":"i1","type":"agent_message","text":"Remove the redundant @Autowired constructor."}}'
-    ;;
-esac
-exit 0
+if (args[0] === '--version') {
+    console.log('codex 1.0.0-eval');
+} else {
+    if (process.env.CODEX_CONFIG_CAPTURE && process.env.CODEX_HOME) {
+        const config = join(process.env.CODEX_HOME, 'config.toml');
+        if (readFileSync(config, 'utf8').includes('mock-mcp-server')) {
+            copyFileSync(config, process.env.CODEX_CONFIG_CAPTURE);
+        }
+    }
+    if (judging) {
+        writeAnswer('PASS');
+        emitCodexItem({ id: 'j1', type: 'agent_message', text: 'PASS' });
+    } else {
+        const answer = 'Remove the redundant @Autowired constructor.';
+        writeAnswer(answer);
+        emitCodexItem({ id: 'i1', type: 'agent_message', text: answer });
+    }
+}
 `;
 
 const codexEmptyStub = `
-if [ "$1" = "--version" ]; then
-  echo 'codex 1.0.0-eval'
-  exit 0
-fi
-out=""
-prev=""
-for arg in "$@"; do
-  if [ "$prev" = "--output-last-message" ]; then out="$arg"; fi
-  prev="$arg"
-done
-if [ -n "$out" ]; then printf 'done\\n' > "$out"; fi
-printf '%s\\n' '{"type":"item.completed","item":{"id":"i1","type":"agent_message","text":"done"}}'
-exit 0
+if (args[0] === '--version') {
+    console.log('codex 1.0.0-eval');
+} else {
+    writeAnswer('done');
+    emitCodexItem({ id: 'i1', type: 'agent_message', text: 'done' });
+}
 `;
 
 const codexCollabStub = `
-if [ "$1" = "--version" ]; then
-  echo 'codex 1.0.0-eval'
-  exit 0
-fi
-out=""
-prev=""
-for arg in "$@"; do
-  if [ "$prev" = "--output-last-message" ]; then out="$arg"; fi
-  prev="$arg"
-done
-case "$*" in
-  *"You are grading the answer"*)
-    if [ -n "$out" ]; then printf 'PASS\\n' > "$out"; fi
-    printf '%s\\n' '{"type":"item.completed","item":{"id":"j1","type":"agent_message","text":"PASS"}}'
-    ;;
-  *)
-    if [ -n "$out" ]; then printf 'Remove @Autowired; Spring Boot 4.0.8 is available.\\n' > "$out"; fi
-    printf '%s\\n' \
-      '{"type":"thread.started","thread_id":"thr_review"}' \
-      '{"type":"item.completed","item":{"id":"c1","type":"collab_tool_call","tool":"spawn_agent","receiver_thread_ids":["thr_review"],"sender_thread_id":"thr_parent","agents_states":{},"status":"completed","prompt":"Review the project"}}' \
-      '{"type":"item.completed","item":{"id":"c2","type":"collab_tool_call","tool":"wait","receiver_thread_ids":["thr_review"],"sender_thread_id":"thr_parent","agents_states":{},"status":"completed"}}' \
-      '{"type":"item.completed","item":{"id":"i1","type":"agent_message","text":"Remove @Autowired; Spring Boot 4.0.8 is available."}}'
-    ;;
-esac
-exit 0
+if (args[0] === '--version') {
+    console.log('codex 1.0.0-eval');
+} else if (judging) {
+    writeAnswer('PASS');
+    emitCodexItem({ id: 'j1', type: 'agent_message', text: 'PASS' });
+} else {
+    const answer = 'Remove @Autowired; Spring Boot 4.0.8 is available.';
+    writeAnswer(answer);
+    console.log(JSON.stringify({ type: 'thread.started', thread_id: 'thr_review' }));
+    emitCodexItem({ id: 'c1', type: 'collab_tool_call', tool: 'spawn_agent', receiver_thread_ids: ['thr_review'], sender_thread_id: 'thr_parent', agents_states: {}, status: 'completed', prompt: 'Review the project' });
+    emitCodexItem({ id: 'c2', type: 'collab_tool_call', tool: 'wait', receiver_thread_ids: ['thr_review'], sender_thread_id: 'thr_parent', agents_states: {}, status: 'completed' });
+    emitCodexItem({ id: 'i1', type: 'agent_message', text: answer });
+}
 `;
 
 const codexUnexpectedExecStub = `
-if [ "$1" = "--version" ]; then
-  echo 'codex 1.0.0-eval'
-  exit 0
-fi
-exit 99
+if (args[0] === '--version') {
+    console.log('codex 1.0.0-eval');
+} else {
+    process.exitCode = 99;
+}
 `;
 
+function codexCommandStub(command, exitCode = 0) {
+    return `
+if (args[0] === '--version') {
+    console.log('codex 1.0.0-eval');
+} else if (judging) {
+    writeAnswer('PASS');
+    emitCodexItem({ id: 'j1', type: 'agent_message', text: 'PASS' });
+} else {
+    const answer = 'Remove the redundant @Autowired constructor.';
+    writeAnswer(answer);
+    emitCodexItem({ id: 'c1', type: 'command_execution', exit_code: ${exitCode}, command: ${JSON.stringify(command)} });
+    emitCodexItem({ id: 'i1', type: 'agent_message', text: answer });
+}
+`;
+}
+
 const opencodeStub = `
-if [ "$1" = "--version" ]; then
-  echo 'opencode 2.0.0-eval'
-  exit 0
-fi
-if [ -n "$OPENCODE_CONFIG" ] && grep -q 'mock-mcp-server' "$OPENCODE_CONFIG"; then
-  cp "$OPENCODE_CONFIG" "$OPENCODE_CONFIG_CAPTURE"
-fi
-case "$*" in
-  *"You are grading the answer"*)
-    printf '%s\\n' '{"type":"text","part":{"text":"PASS"}}'
-    ;;
-  *)
-    printf '%s\\n' \
-      '{"type":"text","part":{"text":"Remove the redundant @Autowired constructor."}}' \
-      '{"type":"tool_use","part":{"tool":"skill","state":{"input":{"id":"spring-review"}},"callID":"c1","id":"p1","sessionID":"ses_eval","messageID":"msg_eval","type":"tool"}}'
-    ;;
-esac
-exit 0
+if (process.env.OPENCODE_ARGS_CAPTURE) {
+    appendFileSync(process.env.OPENCODE_ARGS_CAPTURE, JSON.stringify(args) + '\\n');
+}
+if (args[0] === '--version') {
+    console.log('opencode 2.0.0-eval');
+} else {
+    if (process.env.OPENCODE_SKILL_CAPTURE) {
+        writeFileSync(process.env.OPENCODE_SKILL_CAPTURE, readFileSync('.agents/skills/architecture/SKILL.md', 'utf8'));
+    }
+    if (process.env.OPENCODE_CONFIG && process.env.OPENCODE_CONFIG_CAPTURE
+        && readFileSync(process.env.OPENCODE_CONFIG, 'utf8').includes('mock-mcp-server')) {
+        copyFileSync(process.env.OPENCODE_CONFIG, process.env.OPENCODE_CONFIG_CAPTURE);
+    }
+    if (judging) {
+        console.log(JSON.stringify({ type: 'text', part: { text: 'PASS' } }));
+    } else {
+        console.log(JSON.stringify({ type: 'text', part: { text: 'Remove the redundant @Autowired constructor.' } }));
+        console.log(JSON.stringify({ type: 'tool_use', part: { tool: 'skill', state: { input: { id: 'spring-review' } }, callID: 'c1', id: 'p1', sessionID: 'ses_eval', messageID: 'msg_eval', type: 'tool' } }));
+    }
+}
 `;
 
 const copilotStub = `
-if [ "$1" = "--version" ]; then
-  echo 'copilot 1.0.0-eval'
-  exit 0
-fi
-printf '%s\\n' "$@" >> "$COPILOT_ARGS_CAPTURE"
-logs=""
-prev=""
-for arg in "$@"; do
-  if [ "$prev" = "--log-dir" ]; then logs="$arg"; fi
-  prev="$arg"
-done
-if [ -n "$logs" ]; then
-  mkdir -p "$logs"
-  printf '%s\\n' '{"name": "skill", "arguments": "{\\"skill\\":\\"spring-review\\"}"}' > "$logs/copilot.log"
-fi
-case "$*" in
-  *"You are grading the answer"*) printf 'PASS\\n' ;;
-  *) printf 'Remove the redundant @Autowired constructor.\\n' ;;
-esac
-exit 0
+if (args[0] === '--version') {
+    console.log('copilot 1.0.0-eval');
+} else {
+    if (process.env.COPILOT_ARGS_CAPTURE) {
+        appendFileSync(process.env.COPILOT_ARGS_CAPTURE, JSON.stringify({
+            args,
+            telemetry: process.env.COPILOT_DISABLE_TELEMETRY,
+        }) + '\\n');
+    }
+    const logs = valueAfter('--log-dir');
+    if (logs) {
+        mkdirSync(logs, { recursive: true });
+        writeFileSync(join(logs, 'copilot.log'), JSON.stringify({ name: 'skill', arguments: JSON.stringify({ skill: 'spring-review' }) }) + '\\n');
+    }
+    console.log(judging ? 'PASS' : 'Remove the redundant @Autowired constructor.');
+}
 `;
 
 const claudeStub = `
-if [ "$1" = "plugin" ] && [ "$2" = "eval" ]; then
-  printf '%s\\n' "$@" > "$CLAUDE_ARGS_CAPTURE"
-  test -f "$3/evals/spring-review-skill/prompt.md" || exit 9
-  exit 0
-fi
-exit 2
+if (args[0] === 'plugin' && args[1] === 'eval') {
+    writeFileSync(process.env.CLAUDE_ARGS_CAPTURE, args.join('\\n') + '\\n');
+    if (!existsSync(join(args[2], 'evals/spring-review-skill/prompt.md'))) process.exitCode = 9;
+} else {
+    process.exitCode = 2;
+}
 `;
 
 test('Claude runner stages shared cases and forwards options to the current CLI', () => {
@@ -205,10 +240,10 @@ test('Claude runner stages shared cases and forwards options to the current CLI'
     }
 });
 
-test('Copilot runner limits available tools and grades its debug-log trace', () => {
+test('Copilot runner limits available tools and disables telemetry for the main run and judge', () => {
     const host = fakeHost('copilot', copilotStub);
     try {
-        const argsPath = join(host.dir, 'args.txt');
+        const argsPath = join(host.dir, 'args.jsonl');
         const result = runEval({
             host,
             runnerName: 'run-with-copilot.mjs',
@@ -219,7 +254,34 @@ test('Copilot runner limits available tools and grades its debug-log trace', () 
             },
         });
         assertRunnerPassed(result);
-        assert.match(readFileSync(argsPath, 'utf8'), /--available-tools=view,glob,grep,skill,spring-tools-mcp\/\*/);
+        const invocations = readFileSync(argsPath, 'utf8').trim().split('\n').map((line) => JSON.parse(line));
+        assert.equal(invocations.length, 2, 'expected the main invocation and the LLM judge');
+        assert.match(invocations[0].args.join('\n'), /--available-tools=view,glob,grep,skill,spring-tools-mcp\/\*/);
+        assert.ok(invocations.some((invocation) => invocation.args.join(' ').includes('You are grading the answer')));
+        for (const invocation of invocations) {
+            assert.equal(invocation.telemetry, '1');
+        }
+    } finally {
+        rmSync(host.dir, { recursive: true, force: true });
+    }
+});
+
+test('Copilot runner selects the plugin-qualified reviewer agent', () => {
+    const host = fakeHost('copilot', copilotStub);
+    try {
+        const argsPath = join(host.dir, 'args.jsonl');
+        const result = runEval({
+            host,
+            runnerName: 'run-with-copilot.mjs',
+            caseName: 'reviewer-agent-reviews-project',
+            env: {
+                COPILOT_CLI: host.file,
+                COPILOT_ARGS_CAPTURE: argsPath,
+            },
+        });
+        assertRunnerPassed(result);
+        const invocations = readFileSync(argsPath, 'utf8').trim().split('\n').map((line) => JSON.parse(line));
+        assert.ok(invocations.some((invocation) => invocation.args.includes('--agent') && invocation.args.includes('spring-tools:spring-reviewer')));
     } finally {
         rmSync(host.dir, { recursive: true, force: true });
     }
@@ -292,10 +354,49 @@ test('Codex runner skips create-project routing instead of accepting a refusal a
     }
 });
 
+for (const [command, exitCode] of [
+    ["printf '%s' explanations/JAVA_AUTOWIRED_CONSTRUCTOR.md", 0],
+    ['cat missing/explanations/JAVA_AUTOWIRED_CONSTRUCTOR.md', 1],
+]) {
+    test(`Codex rejects invalid Read evidence from ${command} (exit ${exitCode})`, () => {
+        const host = fakeHost('codex', codexCommandStub(command, exitCode));
+        try {
+            const result = runEval({
+                host,
+                runnerName: 'run-with-codex.mjs',
+                caseName: 'quickfix-explains-diagnostic-code',
+                env: { CODEX_CLI: host.file },
+            });
+            assert.equal(result.status, 1, outputOf(result));
+            assert.match(outputOf(result), /read-the-playbook\.md: Read/);
+            assert.match(outputOf(result), /0\/1 cases passed/);
+        } finally {
+            rmSync(host.dir, { recursive: true, force: true });
+        }
+    });
+}
+
+test('Codex recognizes a genuine file-read command as Read evidence', () => {
+    const host = fakeHost('codex', codexCommandStub('cat agent-plugins/spring-tools/explanations/JAVA_AUTOWIRED_CONSTRUCTOR.md'));
+    try {
+        const result = runEval({
+            host,
+            runnerName: 'run-with-codex.mjs',
+            caseName: 'quickfix-explains-diagnostic-code',
+            env: { CODEX_CLI: host.file },
+        });
+        assertRunnerPassed(result);
+    } finally {
+        rmSync(host.dir, { recursive: true, force: true });
+    }
+});
+
 test('OpenCode runner stages deny-by-default permissions and grades its JSON event stream', () => {
     const host = fakeHost('opencode', opencodeStub);
     try {
         const configCapture = join(host.dir, 'opencode-config.json');
+        const argsCapture = join(host.dir, 'args.jsonl');
+        const skillCapture = join(host.dir, 'architecture-skill.md');
         const result = runEval({
             host,
             runnerName: 'run-with-opencode.mjs',
@@ -303,14 +404,22 @@ test('OpenCode runner stages deny-by-default permissions and grades its JSON eve
             env: {
                 OPENCODE_CLI: host.file,
                 OPENCODE_CONFIG_CAPTURE: configCapture,
+                OPENCODE_ARGS_CAPTURE: argsCapture,
+                OPENCODE_SKILL_CAPTURE: skillCapture,
             },
         });
         assertRunnerPassed(result);
+        assert.doesNotMatch(readFileSync(skillCapture, 'utf8'), /^allowed-tools:/m, 'OpenCode copies must omit the incompatible field');
+        const invocations = readFileSync(argsCapture, 'utf8').trim().split('\n').map((line) => JSON.parse(line));
+        const mainRun = invocations.find((entry) => !entry.includes('--version') && !entry.join(' ').includes('You are grading the answer'));
+        const mainPrompt = mainRun.join(' ');
+        assert.doesNotMatch(mainPrompt, /Call the skill tool with id/);
+        assert.ok(mainPrompt.includes('Use the spring-review skill to review the Spring Boot projects in this workspace. Report concrete findings and recommendations.'));
         const config = JSON.parse(readFileSync(configCapture, 'utf8'));
         assert.equal(config.mcp.servers['spring-tools'].codemode, false);
         assert.deepEqual(config.permissions[0], { action: '*', resource: '*', effect: 'deny' });
         assert.ok(config.permissions.some((rule) => rule.action === 'spring-tools_*' && rule.effect === 'allow'));
-        assert.ok(config.permissions.some((rule) => rule.action === 'external_directory' && rule.resource.endsWith('/agent-plugins/spring-tools/*')));
+        assert.ok(config.permissions.some((rule) => rule.action === 'external_directory' && rule.resource.replaceAll('\\', '/').endsWith('/agent-plugins/spring-tools/*')));
         assert.ok(!config.permissions.some((rule) => ['shell', 'edit', 'webfetch', 'websearch'].includes(rule.action) && rule.effect === 'allow'));
     } finally {
         rmSync(host.dir, { recursive: true, force: true });

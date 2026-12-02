@@ -1,18 +1,7 @@
 ---
 name: architecture
 description: Use when a user or agent asks about the architecture, logical structure, layers, stereotypes or components of a Spring Boot project (all controllers, all repositories, aggregates, modules), or wants to know how the structure changed since a baseline or commit. Uses the spring-tools MCP server's logical structure and stereotype tools.
-allowed-tools:
-  - Read
-  - mcp__plugin_spring-tools_spring-tools-mcp__getProjectList
-  - mcp__plugin_spring-tools_spring-tools-mcp__getLogicalStructure
-  - mcp__plugin_spring-tools_spring-tools-mcp__getStructureDependencies
-  - mcp__plugin_spring-tools_spring-tools-mcp__getStereotypesList
-  - mcp__plugin_spring-tools_spring-tools-mcp__findComponentsByStereotype
-  - mcp__plugin_spring-tools_spring-tools-mcp__getListOfComponentsAndTheirStereotypes
-  - mcp__plugin_spring-tools_spring-tools-mcp__captureLogicalStructureBaseline
-  - mcp__plugin_spring-tools_spring-tools-mcp__getLogicalStructureChanges
-  - mcp__plugin_spring-tools_spring-tools-mcp__getLogicalStructureBaselineHistory
-  - mcp__plugin_spring-tools_spring-tools-mcp__clearLogicalStructureBaseline
+allowed-tools: Read mcp__plugin_spring-tools_spring-tools-mcp__getProjectList mcp__plugin_spring-tools_spring-tools-mcp__getLogicalStructure mcp__plugin_spring-tools_spring-tools-mcp__getStructureDependencies mcp__plugin_spring-tools_spring-tools-mcp__getStereotypesList mcp__plugin_spring-tools_spring-tools-mcp__findComponentsByStereotype mcp__plugin_spring-tools_spring-tools-mcp__getListOfComponentsAndTheirStereotypes mcp__plugin_spring-tools_spring-tools-mcp__captureLogicalStructureBaseline mcp__plugin_spring-tools_spring-tools-mcp__getLogicalStructureChanges mcp__plugin_spring-tools_spring-tools-mcp__getLogicalStructureBaselineHistory mcp__plugin_spring-tools_spring-tools-mcp__clearLogicalStructureBaseline
 ---
 
 Answer architecture questions from the `spring-tools` MCP server. The language server classifies every Spring component with stereotypes (Controller, Service, Repository, Component, Entity, Aggregate, Module, ... as defined by the project's `spring-stereotype` or JMolecules metadata plus the built-ins) and renders them as the same logical structure tree that Spring Tools shows in VS Code and Eclipse.

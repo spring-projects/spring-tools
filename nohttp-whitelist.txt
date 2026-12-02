@@ -3,3 +3,4 @@ http://sha256timestamp\.ws\.symantec\.com/sha256/timestamp
 http://org\.eclipse\.ui\.intro/.*
 http://spring\.io/
 http://cdn\.spring\.io/x\.jar
+http://maven\.apache\.org/SETTINGS/1\.2\.0

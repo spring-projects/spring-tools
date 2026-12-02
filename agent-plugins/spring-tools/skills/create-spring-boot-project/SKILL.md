@@ -1,23 +1,7 @@
 ---
 name: create-spring-boot-project
 description: Creates a new Spring Boot project by downloading it from start.spring.io using curl, then extracting it into the target directory. Use this when a user asks to create, generate, initialize, or scaffold a new Spring Boot project.
-argument-hint: "<project description>"
-allowed-tools:
-  - Read
-  - Bash(java -version*)
-  - Bash(head *)
-  - Bash(grep *)
-  - Bash(set -o pipefail*)
-  - Bash(mkdir -p *)
-  - Bash(curl -sS https://start.spring.io)
-  - Bash(curl -fsS https://start.spring.io/starter.tgz*)
-  - Bash(tar -xzf - -C *)
-  - Bash(ls -la *)
-  - Bash(test -f *)
-  - Bash(chmod +x mvnw gradlew)
-  - Bash(cd *)
-  - Bash(pwd)
-  - mcp__plugin_spring-tools_spring-tools-mcp__refreshWorkspace
+allowed-tools: Read Bash(java -version*) Bash(head *) Bash(grep *) Bash(set -o pipefail*) Bash(mkdir -p *) Bash(curl -sS https://start.spring.io) Bash(curl -fsS https://start.spring.io/starter.tgz*) Bash(tar -xzf - -C *) Bash(ls -la *) Bash(test -f *) Bash(chmod +x mvnw gradlew) Bash(cd *) Bash(pwd) mcp__plugin_spring-tools_spring-tools-mcp__refreshWorkspace
 ---
 
 Create a new Spring Boot project based on the user's request and any details in the current conversation. Apply the user's requested name, features, and options; ask only for information that cannot be reasonably defaulted.
@@ -131,13 +115,13 @@ cd <target-directory>
 pwd
 ```
 
-Run `pwd` afterwards and confirm the output matches the expected project directory. This `cd` MUST happen as the final action of the skill (after success verification, before reporting back to the user) so that the user's next instruction starts inside the project.
+Run `pwd` afterwards and confirm the output matches the expected project directory. This `cd` MUST happen after success verification and before project registration/reporting so that the user's next instruction starts inside the project.
 
 If you also have access to a tool that changes Claude Code's persistent working directory (e.g. a dedicated `cwd` / project-root tool exposed by the host), use it in addition to the shell `cd` so that all tools — not just `Bash` — operate from the new location.
 
 ## Step 7: Register the project with Spring Tools
 
-Call the `refreshWorkspace` tool of the spring-tools MCP server (no arguments). The language server only scans for build files at startup, so this makes it discover the new `pom.xml` / `build.gradle` and start indexing the project; without it, `getProjectList` and the `validate` skill will not see the project until the host reconnects the server. If the MCP server is not connected, skip this step and mention it in the report.
+Call the `refreshWorkspace` tool of the spring-tools MCP server (no arguments) to register the new `pom.xml` / `build.gradle` immediately. The language server watcher also discovers new projects automatically; this explicit refresh avoids waiting and provides a fallback when the watcher is disabled or misses the change. If the MCP server is not connected, skip this step and mention it in the report.
 
 ## Step 8: Report back to the user
 

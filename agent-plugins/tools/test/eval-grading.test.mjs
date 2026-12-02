@@ -48,3 +48,25 @@ test('OpenCode tool names satisfy the portable graders', () => {
     assert.equal(toolGradePasses({ tool: 'Agent', input_match: 'spring-reviewer' }, trace, 'opencode'), true);
     assert.equal(toolGradePasses({ tool: 'Agent', input_match: 'spring-reviewer' }, trace), false);
 });
+
+test('the plugin MCP wildcard rejects every Spring Tools invocation across host trace formats', () => {
+    const noMcpCalls = {
+        tool: 'mcp__plugin_spring-tools_spring-tools-mcp__*',
+        min: 0,
+        max: 0,
+    };
+    assert.equal(toolGradePasses(noMcpCalls, []), true);
+    assert.equal(toolGradePasses(noMcpCalls, [{ tool: 'view', input: 'README.md' }]), true);
+    assert.equal(toolGradePasses(noMcpCalls, [{ tool: 'other-mcp-getJavaVersion', input: '{}' }]), true);
+
+    const springToolsCalls = [
+        'spring-tools-mcp-getProjectList',
+        'spring-tools-mcp-getJavaVersion',
+        'mcp__plugin_spring-tools_spring-tools-mcp__getProjectDiagnostics',
+        'spring-tools_getReleases',
+    ];
+    for (const tool of springToolsCalls) {
+        assert.equal(toolGradePasses(noMcpCalls, [{ tool, input: '{}' }]), false, tool);
+        assert.equal(toolGradePasses({ tool: noMcpCalls.tool }, [{ tool, input: '{}' }]), true, `${tool} is a positive control`);
+    }
+});

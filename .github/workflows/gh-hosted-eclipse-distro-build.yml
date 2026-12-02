@@ -241,7 +241,7 @@ jobs:
     runs-on: macos-15
     env:
       # Mac signing/notarization disabled for the GitHub hosted workflow; set to 'true' to re-enable
-      MAC_SIGNING_ENABLED: 'false'
+      MAC_SIGNING_ENABLED: 'true'
     steps:
       - name: Setup AWS CLI 2.22
         run: |

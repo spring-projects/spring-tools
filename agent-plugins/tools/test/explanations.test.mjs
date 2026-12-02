@@ -84,6 +84,23 @@ test('negative control: a valid fixture playbook passes while the same text with
     assert.match(checkPlaybook('GOOD_CODE', placeholder, known, files).join('\n'), /placeholder text/);
 });
 
+test('unknown diagnostic references are rejected without treating ordinary constants as codes', () => {
+    const known = new Set(['GOOD_CODE', 'OTHER']);
+    const files = new Set(['GOOD_CODE', 'OTHER']);
+    const good = readFileSync(join(fixtureRoot, EXPLANATIONS_DIR, 'GOOD_CODE.md'), 'utf8').replace('`MISSING_CODE`', '`OTHER`');
+
+    const typo = good.replace('It refers to `OTHER`', 'It refers to `TYPO_CODE`');
+    assert.match(checkPlaybook('GOOD_CODE', typo, known, files).join('\n'), /references unknown diagnostic code TYPO_CODE/);
+    const typoInList = good.replace('It refers to `OTHER`', 'Related codes: `OTHER` and `TYPO_CODE`');
+    assert.match(checkPlaybook('GOOD_CODE', typoInList, known, files).join('\n'), /references unknown diagnostic code TYPO_CODE/);
+
+    const constants = good.replace(
+        'It refers to `OTHER`',
+        'Severity values `ERROR`, `WARNING`, `INFO`, `HINT` and `IGNORE`, plus the `UUID` type, are not diagnostics. It refers to `OTHER`',
+    );
+    assert.deepEqual(checkPlaybook('GOOD_CODE', constants, known, files), []);
+});
+
 test('coverage table parser reads code rows and playbook marks', () => {
     const table = parseTodoTable('| `A_CODE` | desc | fix | ✅ |\n| `B_CODE` | desc | fix | ❌ |\n| not a code | x | y | ✅ |');
     assert.deepEqual([...table.entries()], [['A_CODE', true], ['B_CODE', false]]);

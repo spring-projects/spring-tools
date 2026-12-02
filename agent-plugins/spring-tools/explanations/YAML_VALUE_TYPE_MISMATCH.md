@@ -1,5 +1,5 @@
 ## Explanations
-This error appears on a scalar value in a Spring Boot YAML configuration file (`application*.yml`, `application*.yaml`, `bootstrap*.yml`, `bootstrap*.yaml`) that cannot be converted to the type declared for the property in the configuration metadata. `server.port: eighty` or `spring.jpa.show-sql: yes` binds fine as YAML text, but Spring Boot's binder later fails with a `BindException` caused by a `ConversionFailedException`, and the application does not start.
+This error appears on a scalar value in a Spring Boot YAML configuration file (`application*.yml`, `application*.yaml`, `bootstrap*.yml`, `bootstrap*.yaml`) that cannot be converted to the type declared for the property in the configuration metadata. For example, `server.port: eighty` binds fine as YAML text, but Spring Boot's binder later fails with a `BindException` caused by a `ConversionFailedException`, and the application does not start.
 
 The language server raises this diagnostic when all of the following hold:
 - the file is recognised as a Spring Boot YAML configuration file and the project has a non-empty configuration metadata index;

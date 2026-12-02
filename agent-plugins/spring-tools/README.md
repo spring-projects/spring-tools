@@ -7,6 +7,7 @@ Unlike the VS Code extension, this plugin uses the **standalone** variant of the
 ## Requirements
 
 - Java 21+ — found via `SPRING_TOOLS_JAVA`, then `$JAVA_HOME/bin/java`, then `java` on `PATH` (the first candidate that reports Java 21 or newer is used)
+- Node.js 22+ on `PATH` — used by the installer, launcher and MCP configuration
 - Maven or Gradle projects in your workspace
 - Claude Code, GitHub Copilot CLI 1.0.83+, Codex CLI, or OpenCode
 
@@ -19,7 +20,7 @@ Optional environment variables:
 | `SPRING_TOOLS_LS_JAR` | Run a local language server JAR instead of the downloaded one (no download happens) |
 | `SPRING_TOOLS_SOURCE_DIR` | Spring Tools repository root to use for a local Maven build if downloading the language server fails |
 | `SPRING_TOOLS_PROJECT_DIR` | The directory to index, overriding the workspace the agent reports (see [How it works](#how-it-works)) |
-| `SPRING_TOOLS_DATA_DIR` | Persistent location for the language-server log and runtime files; the downloaded JAR is stored in a subdirectory for the current plugin version. Defaults to `~/.spring-tools/data` when the host provides no plugin-data directory |
+| `SPRING_TOOLS_DATA_DIR` | Persistent location for the language-server log and runtime files; the downloaded JAR is stored in a subdirectory for the current plugin version. Use a host-local directory; concurrent installs do not coordinate across hosts. Defaults to `~/.spring-tools/data` when the host provides no plugin-data directory |
 | `SPRING_TOOLS_LS_WATCH` | Set to `false` to turn off the language server's own file watcher (see [What the language server provides](#what-the-language-server-provides)); only Claude's MCP hooks provide a synchronous change-notification fast path |
 | `HTTPS_PROXY` / `NO_PROXY` | The JAR download honors the usual proxy variables (`HTTPS_PROXY`, `ALL_PROXY`, `NO_PROXY`, lower-case variants; HTTP proxies with optional basic auth) |
 | `MCP_TIMEOUT` | Claude Code's MCP startup timeout in ms; raise it if the language server is reported as failed on a slow machine |
@@ -76,6 +77,16 @@ Then, ask Claude a test query to verify the MCP integration. For example:
 > "Check the project diagnostics for CoffeeController.java."
 
 Claude calls the `getProjectDiagnostics` MCP tool and summarizes the exact Spring Boot warnings and quick fixes it reports. Note that the MCP server is available within a few seconds, but the project itself only shows up in `getProjectList` once the language server has resolved the Maven/Gradle project model - a few seconds with a warm dependency cache, up to a couple of minutes on a cold one. The `validate` skill retries `getProjectList` while the list is still empty.
+
+#### Verify quick fixes
+
+Use a disposable Spring Boot project so that you can inspect and revert the edits. For a repeatable fixture with known Spring diagnostics, use a copy of `headless-services/spring-boot-language-server/src/test/resources/test-projects/sf7-validation` from this repository and keep a second, pristine copy for comparison. From the disposable fixture directory, start your agent interactively with `SPRING_TOOLS_LS_JAR` set to the absolute path of the locally built JAR, as described in [Local Testing](#5-local-testing).
+
+1. Ask the agent to call `getProjectList` and then `getProjectDiagnostics` for the fixture's `projectName`, without editing anything. Record the diagnostic code, file path, text range and message that you want to fix.
+2. Ask the agent to use the `quickfix` skill with that exact code, file and range, and to apply one appropriate fix. In Claude Code you can also invoke `/spring-tools:quickfix <CODE> <file_path> <range>` directly. If the playbook offers multiple fixes and the appropriate choice is unclear, choose one explicitly before letting the agent edit.
+3. Inspect the resulting source diff, for example with `diff -ru <pristine-copy> <edited-copy>`, and run the project's relevant compilation or tests. The edit should be limited to the intended fix and the project should still build.
+4. Ask the agent to call `getProjectDiagnostics` again for the same `projectName`, without applying any more fixes. Locate the edited declaration or property in the updated file and confirm that the original diagnostic no longer applies there, even if its line number changed. Review any remaining or newly reported diagnostics. The watcher normally indexes an edit within a second; retry after a short wait if the old finding is still present.
+5. Restore the disposable project after the check. Verifying only the playbook text or the initial diagnostic is not enough: a successful verification applies the source edit and confirms the follow-up diagnostic result.
 
 The published marketplace URLs retain the historical `claude-plugins` path for compatibility. The shared plugin source lives under `agent-plugins/` in this repository.
 
@@ -189,7 +200,17 @@ OpenCode discovers skills under `.agents/skills/` and agents under `.opencode/ag
 
 ```sh
 mkdir -p .agents/skills .opencode/agents
-cp -R "$SPRING_TOOLS_PLUGIN_ROOT/skills/." .agents/skills/
+(
+    set -e
+    staged=$(mktemp -d)
+    trap 'rm -rf "$staged"' EXIT
+    cp -R "$SPRING_TOOLS_PLUGIN_ROOT/skills/." "$staged/"
+    for skill in "$staged"/*/SKILL.md; do
+        sed '/^allowed-tools:/d' "$skill" > "$staged/converted"
+        mv "$staged/converted" "$skill"
+    done
+    cp -R "$staged/." .agents/skills/
+)
 cp "$SPRING_TOOLS_PLUGIN_ROOT/opencode/agents/spring-reviewer.md" .opencode/agents/
 ```
 
@@ -281,7 +302,7 @@ Skills are available by name to Codex, Copilot CLI and OpenCode, and are namespa
 
 Agents (`agents/`) — the plugin also ships a reviewer subagent:
 
-- **`spring-reviewer`** — a read-only Spring review of the current changes: it combines the `getProjectDiagnostics` results with the bean, endpoint and structure tools and reports blocking issues, recommendations and notes without editing anything. Claude Code and Copilot CLI ship dedicated reviewer agents; Codex gets the shared `spring-review` skill; OpenCode can install its reviewer adapter as described above. Invoke the Copilot agent by its file-derived ID: `copilot --agent spring-reviewer`.
+- **`spring-reviewer`** — a read-only Spring review of the current changes: it combines the `getProjectDiagnostics` results with the bean, endpoint and structure tools and reports blocking issues, recommendations and notes without editing anything. Claude Code and Copilot CLI ship dedicated reviewer agents; Codex gets the shared `spring-review` skill; OpenCode can install its reviewer adapter as described above. Invoke the Copilot agent by its plugin-qualified, file-derived ID: `copilot --agent spring-tools:spring-reviewer`.
 
 The language server keeps its index current in two ways. It **watches** the workspace directory itself and re-indexes changed Java/Kotlin/Groovy, config and build files after a short quiet period — so edits made by an external editor, a code generator or a shell command show up on their own, as do Maven/Gradle projects created after the server started (e.g. by the `create-spring-boot-project` skill). Extra roots added with `/add-dir` are not watched, and neither are edits outside the project root. Set `SPRING_TOOLS_LS_WATCH=false` to turn this off, e.g. for a huge monorepo or a workspace on a network drive; the watcher also disables itself above 20,000 directories. In addition, hooks give the server a synchronous fast path for the agent's own actions: the file-change hooks fire after `Edit`/`Write` tool calls on Java/Kotlin/Groovy source files and build/config files (`.java`, `.kt`, `.kts`, `.groovy`, `.xml`, `.properties`, `.yml`, `.yaml`, `.factories`, `.gradle`) — edits to unrelated files don't trigger them — and the workspace-refresh hook fires after shell commands that change files without going through the file tools: `git`, `rm`, `mv`, `cp`, `sed`, `patch`, `tar`, `unzip` (and `git`, `Remove-Item`, `Move-Item`, `Copy-Item`, `Expand-Archive`, `tar` in PowerShell). A session-start hook runs `install.js --if-missing` so the language server JAR is downloaded before the MCP server needs it. Claude Code reads these from `hooks/hooks.json`; Copilot CLI reads `com.github.copilot/hooks/hooks.json`, which only contains the session-start download: Copilot hooks run shell commands and have no way to call a tool of a running MCP server, so there the file watcher alone keeps the index current.
 
@@ -307,9 +328,15 @@ The codes come from the `*ProblemType` enums of the language server (`Boot2JavaP
 
 ### Keeping the playbooks consistent
 
-`agent-plugins/tools/` contains a Node.js checker and tests (Node 20+, no dependencies) that keep the playbooks and the plugin configuration in sync with the language server. Run them from the repository root:
+`agent-plugins/tools/` contains Node.js checks and tests (Node 22+; CI uses Node 26 LTS) that keep the playbooks and the plugin configuration in sync with the language server. The checks have no runtime dependencies; TypeScript and the Node.js type declarations are development dependencies used to check the published JavaScript. Run them from the repository root:
 
 ```bash
+# install the development dependencies used for strict JavaScript type checking
+npm install --prefix agent-plugins/tools
+
+# type-check install.js, launcher.js and their modules with TypeScript (no emitted files)
+npm --prefix agent-plugins/tools run typecheck
+
 # every code has a playbook, no orphan files, structure/cross-references valid, TODO table in sync
 node agent-plugins/tools/check-explanations.mjs --require-all --todo
 
@@ -370,7 +397,7 @@ All runners accept `--case`, `--model` and `--keep` where the host supports them
 node agent-plugins/tools/evals/record-mocks.mjs
 ```
 
-The non-Claude runners stage a throwaway workspace with the `sf7-validation` fixture, copy the shared skills into the host's discovery path, configure the mock MCP server, then read the host's trace and the mock server's authoritative MCP trace. Copilot uses the CLI's debug log and limits the available tool catalog to each case's `allowed_tools`. Codex uses `codex exec --json`; positive skill cases prepend the `$skill` marker, but Codex emits no skill-activation event or reviewer-role metadata, so the runner does not invent them: `Skill` and `Agent` tool graders are skipped and the answer/MCP graders provide the behavioral evidence. The routing-only `create-project-routes-to-skill` case carries the `codex-skip` tag rather than accepting a refusal as routing evidence. OpenCode uses `opencode run --format json --standalone`, stages skills under `.agents/skills` and the reviewer under `.opencode/agents`, translates `allowed_tools` into deny-by-default permissions, and disables Code Mode in the staged config so MCP tool names map to the portable graders. Set `CLAUDE_CLI`, `COPILOT_CLI`, `CODEX_CLI` or `OPENCODE_CLI` to override a host binary, and `CODEX_EVAL_API_KEY` when Codex needs a separate API key.
+The non-Claude runners stage a throwaway workspace with the `sf7-validation` fixture, copy the shared skills into the host's discovery path, configure the mock MCP server, then read the host's trace and the mock server's authoritative MCP trace. Copilot uses the CLI's debug log and limits the available tool catalog to each case's `allowed_tools`. Codex uses `codex exec --json`; positive skill cases prepend the `$skill` marker, but Codex emits no skill-activation event or reviewer-role metadata, so the runner does not invent them: `Skill` and `Agent` tool graders are skipped and the answer/MCP graders provide the behavioral evidence. The routing-only `create-project-routes-to-skill` case carries the `codex-skip` tag rather than accepting a refusal as routing evidence. OpenCode uses `opencode run --format json --standalone`, stages skills under `.agents/skills` and the reviewer under `.opencode/agents`, translates `allowed_tools` into deny-by-default permissions, and disables Code Mode in the staged config so MCP tool names map to the portable graders. OpenCode receives the original case prompt so routing tests exercise skill discovery. Its staged copies omit the `allowed-tools` field that otherwise prevents those skills from loading. The unrelated-request case verifies that no skill is invoked. Set `CLAUDE_CLI`, `COPILOT_CLI`, `CODEX_CLI` or `OPENCODE_CLI` to override a host binary, and `CODEX_EVAL_API_KEY` when Codex needs a separate API key.
 
 Every eval run and every `llm` grader is a model call on your account: `ANTHROPIC_API_KEY` for Claude, the logged-in Copilot account or `COPILOT_GITHUB_TOKEN` for Copilot, `CODEX_API_KEY` (or `CODEX_EVAL_API_KEY`) for Codex, and the provider credentials configured for OpenCode. The workflow jobs are opt-in `workflow_dispatch` inputs with timeouts and credential checks; the OpenCode job accepts only `anthropic/*` models, while local OpenCode runs can use any configured provider. The Claude job additionally enforces `--max-cost-usd 15`. `check-plugin-config.mjs` and `check-eval-runners.mjs` keep the suite consistent offline: every tool has a mock, `_tools.json` matches the server's tool list, graders reference only existing tools/skills/agents, every skill and agent has a case, and each host has a runner, docs and a guarded CI job. The `create-project-routes-to-skill` case checks routing only — eval runs don't grant `Bash`, so the skill can't download from start.spring.io there.
 
@@ -393,8 +420,15 @@ spring-tools/
 │   │   └── spring-reviewer.agent.md   # Same agent, front matter Copilot understands
 │   └── hooks/
 │       └── hooks.json       # sessionStart JAR download
-├── launcher.js              # Node.js script that picks a Java 21+ runtime, downloads the JAR (if missing) and starts it
-├── install.js               # Node.js script that downloads and verifies the JAR (also run by the session-start hook)
+├── launcher.js              # Thin Node.js entry point that starts the language server
+├── install.js               # Thin Node.js entry point for the JAR installer CLI and public installer API
+├── lib/
+│   ├── download.js          # Checksum-verified downloads, redirects and HTTP proxy handling
+│   ├── install-lock.js      # Installer locking and stale partial-download cleanup
+│   ├── installer.js         # Plugin/version paths, installation and source-build fallback
+│   ├── java.js              # Java 21+ discovery and JVM option parsing
+│   ├── project-directory.js # Persistent data and workspace directory resolution
+│   └── server.js            # JVM arguments, server instructions and process lifecycle
 ├── hooks/
 │   └── hooks.json           # Claude Code hooks: SessionStart JAR download + notifications about Claude's file/project changes
 ├── agents/
@@ -417,7 +451,7 @@ spring-tools/
 
 The manifests describe one plugin for different hosts. `install.js` stores the checksum-verified JAR in the persistent data directory, isolated under the plugin version; it does not write into the installed plugin tree. `check-plugin-config.mjs` fails if shared metadata drifts, if a reviewer adapter differs from `skills/spring-review/SKILL.md`, if `mcp.json` stops launching `launcher.js`, or if Codex loses its explicit no-hooks declaration. Run `node agent-plugins/tools/sync-agent-adapters.mjs --write` after changing the shared review procedure to refresh Claude, Copilot and OpenCode adapters. Hooks cannot be one shared file: Claude supports MCP-tool hooks, Copilot supports command hooks, Codex explicitly disables hook discovery and relies on the language-server watcher, and OpenCode does not load plugin hooks. Codex and Copilot consume the portable root `plugin.json`, `mcp.json`, and `skills/`, so those capabilities are defined once.
 
-The sibling directory `agent-plugins/tools/` (not part of the published plugin) holds `check-explanations.mjs`, `check-plugin-config.mjs`, `check-eval-runners.mjs`, `lib/plugin-config.mjs`, the `test/` suite, the `smoke/mcp-smoke.mjs` end-to-end test, and the `evals/` suite, recorder and host runners.
+The sibling directory `agent-plugins/tools/` (not part of the published plugin) holds `check-explanations.mjs`, `check-plugin-config.mjs`, `check-eval-runners.mjs`, shared checker/eval/MCP stdio helpers under `lib/`, the `test/` suite, the `smoke/mcp-smoke.mjs` end-to-end test, and the `evals/` suite, recorder and host runners.
 
 ## How it works
 

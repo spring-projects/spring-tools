@@ -40,9 +40,129 @@ function findMock(name) {
     return null;
 }
 
-/** Recorded mocks may carry a front matter block with the expected arguments; the body is the response. */
-function mockBody(text) {
-    return text.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, '');
+function findToolInputSchema(name) {
+    for (const dir of mockDirs) {
+        const file = join(dir, '_tools.json');
+        if (!existsSync(file)) continue;
+        const tools = JSON.parse(readFileSync(file, 'utf8')).tools;
+        const tool = tools.find((entry) => entry.name === name);
+        if (tool) return tool.inputSchema ?? null;
+    }
+    return null;
+}
+
+function parseScalar(raw) {
+    const value = raw.trim();
+    if (value.startsWith('"')) {
+        const parsed = JSON.parse(value);
+        if (typeof parsed !== 'string') {
+            throw new Error(`expected a scalar, found ${value}`);
+        }
+        return parsed;
+    }
+    if (value.startsWith("'")) {
+        if (value.length < 2 || !value.endsWith("'")) {
+            throw new Error(`unterminated quoted scalar ${value}`);
+        }
+        return value.slice(1, -1).replaceAll("''", "'");
+    }
+    if (/^(?:null|~)$/i.test(value)) return null;
+    if (/^(?:true|false)$/i.test(value)) return value.toLowerCase() === 'true';
+    if (/^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:e[+-]?\d+)?$/i.test(value)) return Number(value);
+    if (!value) throw new Error('empty expected scalar');
+    return value;
+}
+
+function parseAllowedValues(raw) {
+    const value = raw.trim();
+    if (!value.startsWith('[') || !value.endsWith(']')) {
+        return null;
+    }
+    const items = [];
+    let current = '';
+    let quote;
+    for (let i = 1; i < value.length - 1; i++) {
+        const character = value[i];
+        if (quote) {
+            current += character;
+            if (character === '\\' && quote === '"' && i + 1 < value.length - 1) {
+                current += value[++i];
+            } else if (character === quote) {
+                quote = undefined;
+            }
+        } else if (character === '"' || character === "'") {
+            quote = character;
+            current += character;
+        } else if (character === ',') {
+            items.push(parseScalar(current));
+            current = '';
+        } else {
+            current += character;
+        }
+    }
+    if (quote) {
+        throw new Error(`unterminated quote in allowed array ${value}`);
+    }
+    if (current.trim() || items.length) {
+        items.push(parseScalar(current));
+    }
+    return items;
+}
+
+/** Parse the small YAML subset emitted by record-mocks.mjs for argument constraints. */
+function parseRecordedMock(text) {
+    const frontMatter = text.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n/);
+    if (!frontMatter) {
+        return { body: text, expectations: null };
+    }
+    const lines = frontMatter[1].split(/\r?\n/);
+    const expectIndex = lines.findIndex((line) => /^expect:\s*$/.test(line));
+    const expectations = expectIndex === -1 ? null : {};
+    if (expectations) {
+        for (let i = expectIndex + 1; i < lines.length; i++) {
+            const line = lines[i];
+            if (!line.trim() || /^\s*#/.test(line)) continue;
+            const entry = line.match(/^\s+([A-Za-z_][\w-]*):\s*(.*?)\s*$/);
+            if (!entry) throw new Error(`invalid expect entry '${line}'`);
+            const [, key, raw] = entry;
+            expectations[key] = raw === 'string'
+                ? { wildcard: true }
+                : { values: parseAllowedValues(raw) ?? [parseScalar(raw)] };
+        }
+    }
+    return { body: text.slice(frontMatter[0].length), expectations };
+}
+
+function formatExpectation(constraint) {
+    return constraint.wildcard ? 'any string' : constraint.values.map((value) => JSON.stringify(value)).join(' or ');
+}
+
+function argumentMismatch(expectations, args, inputSchema) {
+    if (inputSchema?.type === 'object' && (!args || typeof args !== 'object' || Array.isArray(args))) {
+        return 'expected an argument object';
+    }
+    if (inputSchema?.additionalProperties === false && args && typeof args === 'object' && !Array.isArray(args)) {
+        const properties = inputSchema.properties ?? {};
+        const unexpected = Object.keys(args).find((key) => !Object.hasOwn(properties, key));
+        if (unexpected) return `unexpected argument '${unexpected}'`;
+    }
+    if (!expectations) return null;
+    if (!args || typeof args !== 'object' || Array.isArray(args)) {
+        return 'expected an argument object';
+    }
+    for (const [key, constraint] of Object.entries(expectations)) {
+        if (!Object.hasOwn(args, key)) {
+            return `missing argument '${key}' (expected ${formatExpectation(constraint)})`;
+        }
+        const actual = args[key];
+        if (constraint.wildcard && typeof actual !== 'string') {
+            return `argument '${key}' expected any string, received ${JSON.stringify(actual)}`;
+        }
+        if (!constraint.wildcard && !constraint.values.some((expected) => Object.is(expected, actual))) {
+            return `argument '${key}' expected ${formatExpectation(constraint)}, received ${JSON.stringify(actual)}`;
+        }
+    }
+    return null;
 }
 
 function send(message) {
@@ -87,7 +207,12 @@ function handle(request) {
         if (mock === null) {
             return { isError: true, content: [{ type: 'text', text: `no recorded response for ${name}` }] };
         }
-        return { content: [{ type: 'text', text: mockBody(mock).trim() }] };
+        const recorded = parseRecordedMock(mock);
+        const mismatch = argumentMismatch(recorded.expectations, params?.arguments ?? {}, findToolInputSchema(name));
+        if (mismatch) {
+            return { isError: true, content: [{ type: 'text', text: `${name} argument mismatch: ${mismatch}` }] };
+        }
+        return { content: [{ type: 'text', text: recorded.body.trim() }] };
     }
     if (method?.startsWith('notifications/')) {
         return null;

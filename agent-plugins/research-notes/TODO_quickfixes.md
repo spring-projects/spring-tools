@@ -1,6 +1,6 @@
 # Spring Tools Validation Problem Types & Quick Fixes
 
-This document tracks all validation problem types defined in the Spring Tools language server, their corresponding quick fix implementations (JDT refactoring or OpenRewrite recipe), and whether they have an explanation playbook in the Claude plugin (`agent-plugins/spring-tools/explanations/<CODE>.md`).
+This document tracks all validation problem types defined in the Spring Tools language server, their corresponding quick fix implementations (JDT refactoring or OpenRewrite recipe), and whether they have an explanation playbook in the agent plugin (`agent-plugins/spring-tools/explanations/<CODE>.md`).
 
 The table is kept in sync with the source and the playbook files by `node agent-plugins/tools/check-explanations.mjs --require-all --todo` (also run in CI): every code found in the `*ProblemType` enums and the `BOOT_VERSION_VALIDATION_CODE` constant must have a row here, every row must name an existing code, and the Playbook column must match the files on disk.
 
@@ -10,7 +10,7 @@ When a new problem type is added to the language server, add a row to the matchi
 
 | Problem Type Code | Description | Quick Fix Implementation | Playbook |
 | :--- | :--- | :--- | :---: |
-| `PATH_IN_CONTROLLER_ANNOTATION` | Controller annotation default attribute might contain a path | OpenRewrite: `org.openrewrite.java.spring.boot2.NoPathInControllerAnnotation` | ✅ |
+| `PATH_IN_CONTROLLER_ANNOTATION` | Controller annotation default attribute might contain a path | JDT Refactoring (`MovePathToRequestMappingRefactoring`) | ✅ |
 | `JAVA_AUTOWIRED_CONSTRUCTOR` | Unnecessary `@Autowired` over the only constructor | JDT Refactoring (`NoAutowiredOnConstructorReconciler`) | ✅ |
 | `JAVA_PUBLIC_BEAN_METHOD` | Public modifier on `@Bean` method | JDT Refactoring (`BeanMethodNotPublicReconciler`) | ✅ |
 | `JAVA_TEST_SPRING_EXTENSION` | Unnecessary `@SpringExtension` | OpenRewrite: `org.openrewrite.java.spring.boot2.UnnecessarySpringExtension` | ✅ |
@@ -24,10 +24,10 @@ When a new problem type is added to the language server, add a row to the matchi
 | `WEB_SECURITY_CONFIGURER_ADAPTER` | `WebSecurityConfigurerAdapter` is removed | OpenRewrite: `org.openrewrite.java.spring.security5.WebSecurityConfigurerAdapter` | ✅ |
 | `DOMAIN_ID_FOR_REPOSITORY` | Invalid Domain ID type for Spring Data Repository | *None* | ✅ |
 | `WEB_ANNOTATION_NAMES` | Implicit web annotations names | OpenRewrite: `org.openrewrite.java.spring.ImplicitWebAnnotationNames` | ✅ |
-| `MODEL_ATTRIBUTE_NAMES` | Redundant explicit `@ModelAttribute` name matching the type-derived default | *None* | ✅ |
+| `MODEL_ATTRIBUTE_NAMES` | Redundant explicit `@ModelAttribute` name matching the type-derived default | JDT Refactoring (`RemoveModelAttributeNameRefactoring`) | ✅ |
 | `VALUE_CLASSPATH_RESOURCE_TYPE` | Invalid type for classpath resource in `@Value` | *None* | ✅ |
 | `WEB_CONFIGURER_CONFIGURATION` | Missing `@Configuration` on web configurer | OpenRewrite: `org.openrewrite.java.spring.boot2.AddConfigurationAnnotation` | ✅ |
-| `MISSING_VALIDATED_ANNOTATION` | Missing `@Validated` on component | OpenRewrite: `org.openrewrite.java.spring.boot2.AddValidatedAnnotation` | ✅ |
+| `MISSING_VALIDATED_ANNOTATION` | Missing `@Validated` on component | OpenRewrite: `org.springframework.ide.vscode.commons.rewrite.java.AddValidatedAnnotation` | ✅ |
 | `JAVA_FINAL_AUTOWIRED_FIELD` | `@Autowired` field should not be `final` | *None* | ✅ |
 | `EXTRACT_REQUEST_MAPPING_PARENT_PATH` | Request mappings share a common parent path that could be extracted into a class-level `@RequestMapping` | JDT Refactoring (`ExtractRequestMappingParentPathReconciler` / `ExtractRequestMappingParentPathRefactoring`) | ✅ |
 | `REST_CONTROLLER_COMBINATION` | `@Controller` + `@ResponseBody` could use `@RestController` | JDT Refactoring (`RestControllerReconciler` / `RestControllerRefactoring`) | ✅ |
@@ -49,7 +49,7 @@ When a new problem type is added to the language server, add a row to the matchi
 | :--- | :--- | :--- | :---: |
 | `REGISTRAR_BEAN_INVALID_ANNOTATION` | Invalid annotation over bean registrar | OpenRewrite: `org.openrewrite.java.RemoveAnnotation` | ✅ |
 | `REGISTRAR_BEAN_DECLARATION` | Not added to configuration via `@Import` | OpenRewrite: `org.springframework.ide.vscode.commons.rewrite.java.ImportBeanRegistrarInConfigRecipe` | ✅ |
-| `API_VERSIONING_NOT_CONFIGURED` | API Versioning not configured anywhere | OpenRewrite: `org.openrewrite.java.spring.AddSpringProperty` / `AddBeanRecipe` | ✅ |
+| `API_VERSIONING_NOT_CONFIGURED` | API Versioning not configured anywhere | OpenRewrite: `org.openrewrite.java.spring.AddSpringProperty` / `org.springframework.ide.vscode.commons.rewrite.java.AddApiVersionConfig` | ✅ |
 | `API_VERSION_SYNTAX_ERROR` | API version cannot be parsed | *None* | ✅ |
 | `API_VERSIONING_VIA_PATH_SEGMENT_CONFIGURED_IN_COMBINATION` | Strategy should not be mixed | *None* | ✅ |
 | `API_VERSIONING_STRATEGY_CONFIGURATION_DUPLICATED` | Strategy configured multiple times | *None* | ✅ |
@@ -59,8 +59,8 @@ When a new problem type is added to the language server, add a row to the matchi
 
 | Problem Type Code | Description | Quick Fix Implementation | Playbook |
 | :--- | :--- | :--- | :---: |
-| `JAVA_CONCRETE_BEAN_TYPE` | Not precise bean definition type | OpenRewrite: `org.openrewrite.java.spring.boot3.PreciseBeanType` | ✅ |
-| `JAVA_BEAN_POST_PROCESSOR_IGNORED_IN_AOT` | `BeanPostProcessor` behaviour is ignored in AOT | OpenRewrite: `org.openrewrite.java.spring.boot3.BeanPostProcessingIgnoreInAot` | ✅ |
+| `JAVA_CONCRETE_BEAN_TYPE` | Not precise bean definition type | JDT Refactoring (`PreciseBeanTypeRefactoring`) | ✅ |
+| `JAVA_BEAN_POST_PROCESSOR_IGNORED_IN_AOT` | `BeanPostProcessor` behaviour is ignored in AOT | OpenRewrite: `org.springframework.ide.vscode.commons.rewrite.java.BeanPostProcessingIgnoreInAot` | ✅ |
 | `JAVA_BEAN_NOT_REGISTERED_IN_AOT` | Not registered as a Bean | OpenRewrite: `org.springframework.ide.vscode.commons.rewrite.java.DefineMethod` | ✅ |
 
 ## Spring AI Problem Types (`SpringAiProblemType`)

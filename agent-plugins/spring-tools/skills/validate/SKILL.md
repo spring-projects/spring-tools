@@ -1,11 +1,7 @@
 ---
 name: validate
 description: MUST be used whenever a user or agent asks to find problems, check for issues, or validate changes in a Spring Boot project. Uses the spring-tools MCP server to check for validation problems in the project's source files.
-allowed-tools:
-  - Read
-  - mcp__plugin_spring-tools_spring-tools-mcp__getProjectList
-  - mcp__plugin_spring-tools_spring-tools-mcp__getProjectDiagnostics
-  - Skill(spring-tools:quickfix *)
+allowed-tools: Read mcp__plugin_spring-tools_spring-tools-mcp__getProjectList mcp__plugin_spring-tools_spring-tools-mcp__getProjectDiagnostics Skill(spring-tools:quickfix *)
 ---
 
 CRITICAL REQUIREMENT: Whenever a user asks for problems or validations or diagnostics or problem markers in the project, or an agent is attempting to check if there are problems with the project, or attempts to validate changes to the project, IF the project is a Spring Boot project, then the `spring-tools` plugin MCP server MUST be used to check for validation problems in each source file of the project.
@@ -18,4 +14,4 @@ To perform this validation:
 4. For every Spring-specific error code you encounter, invoke the `quickfix` skill with the error code, file path, and text range from the diagnostic. Keep the diagnostic message at hand - it often contains the specifics needed for the fix (e.g. the detected common path or the affected version).
 5. Apply the appropriate fix based on the instructions, or ask the user if a choice needs to be made.
 6. Also ensure any standard Java compilation or build errors are addressed.
-7. After all fixes have been applied, call `getProjectDiagnostics` again to confirm that the reported problems are gone (the plugin's hooks notify the language server about edited files automatically) and report any remaining ones.
+7. After all fixes have been applied, call `getProjectDiagnostics` again to confirm that the reported problems are gone (the language server watches the workspace, with a file-change hook fast path in Claude Code) and report any remaining ones.

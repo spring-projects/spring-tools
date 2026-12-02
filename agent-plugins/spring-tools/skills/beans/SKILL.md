@@ -1,12 +1,7 @@
 ---
 name: beans
 description: Use when a user or agent asks how Spring beans are wired in a Spring Boot project - which beans exist, where a bean is defined, where it is injected, which beans implement an interface or match a type, or why a dependency cannot be resolved. Uses the spring-tools MCP server's bean index instead of grepping the sources.
-allowed-tools:
-  - Read
-  - mcp__plugin_spring-tools_spring-tools-mcp__getProjectList
-  - mcp__plugin_spring-tools_spring-tools-mcp__getBeanDetails
-  - mcp__plugin_spring-tools_spring-tools-mcp__findBeansByType
-  - mcp__plugin_spring-tools_spring-tools-mcp__getBeanUsageInfo
+allowed-tools: Read mcp__plugin_spring-tools_spring-tools-mcp__getProjectList mcp__plugin_spring-tools_spring-tools-mcp__getBeanDetails mcp__plugin_spring-tools_spring-tools-mcp__findBeansByType mcp__plugin_spring-tools_spring-tools-mcp__getBeanUsageInfo
 ---
 
 Answer bean wiring questions from the Spring index of the `spring-tools` MCP server. The index knows every bean the language server found (stereotype-annotated classes, `@Bean` methods, configuration classes) together with their injection points, so prefer it over grepping the sources.

@@ -9,7 +9,7 @@
  *     Broadcom - initial API and implementation
  *******************************************************************************/
 
-import { MCP_SERVER_NAME, OPENCODE_MCP_TOOL_PREFIX, SCOPED_TOOL_PREFIX } from './plugin-config.mjs';
+import { MCP_SERVER_NAME, OPENCODE_MCP_TOOL_PREFIX, PLUGIN_NAME, SCOPED_TOOL_PREFIX, SCOPED_TOOL_WILDCARD } from './plugin-config.mjs';
 
 const BASE_TOOL_ALIASES = { Read: ['view'], Skill: ['skill'], Glob: ['glob'], Grep: ['grep'], Bash: ['bash'], Agent: ['agent'] };
 
@@ -18,13 +18,16 @@ const BASE_TOOL_ALIASES = { Read: ['view'], Skill: ['skill'], Glob: ['glob'], Gr
 const HOST_TOOL_ALIASES = {
     claude: {},
     copilot: {},
-    codex: { Bash: ['view', 'exec'] },
+    codex: { Bash: ['exec'] },
     opencode: { Read: ['view', 'read'], Bash: ['bash', 'shell'], Agent: ['agent', 'subagent', 'task'] },
 };
 
-/** Copilot selects plugin-provided agents by the file-derived id, without a plugin namespace. */
+/** Copilot selects plugin-provided agents by the plugin-qualified, file-derived id. */
 export function copilotAgentId(inputMatch) {
-    return typeof inputMatch === 'string' && /^[\w-]+$/.test(inputMatch) ? inputMatch : undefined;
+    if (typeof inputMatch !== 'string') return undefined;
+    const match = /^([\w-]+)(?::([\w-]+))?$/.exec(inputMatch);
+    if (!match) return undefined;
+    return `${match[2] ? match[1] : PLUGIN_NAME}:${match[2] ?? match[1]}`;
 }
 
 /** Strip OpenCode's normalized server prefix from a native MCP tool name. */
@@ -36,14 +39,30 @@ export function normalizeOpenCodeMcpTool(tool, mcpToolNames) {
     return mcpToolNames.has(suffix) ? suffix : tool;
 }
 
+function isSpringToolsMcpTool(tool) {
+    return typeof tool === 'string' && (
+        tool.startsWith(`${MCP_SERVER_NAME}-`)
+        || tool.startsWith(SCOPED_TOOL_PREFIX)
+        || tool.startsWith(OPENCODE_MCP_TOOL_PREFIX)
+    );
+}
+
 /** Count trace entries matching a grader's tool name and optional JSON-input pattern. */
 export function countToolMatches(grader, trace, host = 'copilot') {
     const aliases = { ...BASE_TOOL_ALIASES, ...(HOST_TOOL_ALIASES[host] ?? {}) };
-    const wanted = grader.tool.startsWith(SCOPED_TOOL_PREFIX)
-        ? [`${MCP_SERVER_NAME}-${grader.tool.slice(SCOPED_TOOL_PREFIX.length)}`]
+    const scopedTool = grader.tool.startsWith(SCOPED_TOOL_PREFIX)
+        ? grader.tool.slice(SCOPED_TOOL_PREFIX.length)
+        : undefined;
+    const wanted = scopedTool
+        ? [`${MCP_SERVER_NAME}-${scopedTool}`, grader.tool, `${OPENCODE_MCP_TOOL_PREFIX}${scopedTool}`]
         : (aliases[grader.tool] ?? [grader.tool]);
     const pattern = grader.input_match ? new RegExp(grader.input_match) : null;
-    return trace.filter((entry) => wanted.includes(entry.tool) && (!pattern || pattern.test(entry.input))).length;
+    return trace.filter((entry) => {
+        const toolMatches = grader.tool === SCOPED_TOOL_WILDCARD
+            ? isSpringToolsMcpTool(entry.tool)
+            : wanted.includes(entry.tool);
+        return toolMatches && (!pattern || pattern.test(entry.input));
+    }).length;
 }
 
 /** Apply the eval grader's inclusive min/max occurrence bounds (default: at least one). */

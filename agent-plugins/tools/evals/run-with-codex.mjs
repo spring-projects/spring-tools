@@ -118,6 +118,15 @@ function codexEnv(home) {
     return env;
 }
 
+function isFileReadCommand(command) {
+    if (typeof command !== 'string' || /[|;&<>`\r\n]/.test(command)) {
+        return false;
+    }
+    const trimmed = command.trim();
+    return /^(?:cat|more|less|head|tail|type|bat|batcat|Get-Content|gc)\s+\S/i.test(trimmed)
+        || /^sed\s+(?:-n|--quiet)\s+\S/i.test(trimmed);
+}
+
 function parseCodexEvents(stdout) {
     const trace = [];
     const messages = [];
@@ -140,7 +149,12 @@ function parseCodexEvents(stdout) {
         } else if (item.type === 'mcp_tool_call') {
             trace.push({ tool: normalizeMcpTool(item.tool), input: JSON.stringify(item.arguments ?? {}) });
         } else if (item.type === 'command_execution') {
-            trace.push({ tool: 'view', input: item.command ?? '' });
+            const command = item.command ?? '';
+            trace.push({ tool: 'exec', input: command });
+            // A shell invocation is Read evidence only when its direct command is a known file reader.
+            if (item.exit_code === 0 && isFileReadCommand(command)) {
+                trace.push({ tool: 'view', input: command });
+            }
         }
     }
     return { trace, answer: messages.join('\n') };

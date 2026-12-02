@@ -1,11 +1,7 @@
 ---
 name: endpoints
 description: Use when a user or agent asks which REST endpoints, request mappings, routes or HTTP APIs a Spring Boot project exposes, which controller handles a path or HTTP method, or wants an API inventory. Uses the spring-tools MCP server's request mapping index instead of grepping for mapping annotations.
-allowed-tools:
-  - Read
-  - mcp__plugin_spring-tools_spring-tools-mcp__getProjectList
-  - mcp__plugin_spring-tools_spring-tools-mcp__getRequestMappings
-  - mcp__plugin_spring-tools_spring-tools-mcp__findRequestMappingsByMethod
+allowed-tools: Read mcp__plugin_spring-tools_spring-tools-mcp__getProjectList mcp__plugin_spring-tools_spring-tools-mcp__getRequestMappings mcp__plugin_spring-tools_spring-tools-mcp__findRequestMappingsByMethod
 ---
 
 Answer endpoint questions from the request mapping index of the `spring-tools` MCP server. It resolves class-level and method-level `@RequestMapping`, `@GetMapping`, `@PostMapping`, `@PutMapping`, `@DeleteMapping` and `@PatchMapping` annotations (including combined paths, HTTP methods, API versions and content types), so prefer it over grepping the sources. Spring Framework 7.1 supports `QUERY` through `@RequestMapping(method = RequestMethod.QUERY)`.

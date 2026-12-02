@@ -40,6 +40,7 @@ import {
     checkOpenCodeConfig,
     checkSkill,
     collectMcpTools,
+    parseAllowedTools,
     parseFrontMatter,
     skillToolNames,
     uncoveredTools,
@@ -127,7 +128,7 @@ test('the analysis skills grant exactly the tools their body walks through', () 
     }
     // Skills that ask questions of the index must not be allowed to change files.
     for (const skill of ['beans', 'endpoints', 'architecture', 'spring-versions', 'project-info']) {
-        const allowed = parseFrontMatter(skillText(skill))['allowed-tools'];
+        const allowed = parseAllowedTools(parseFrontMatter(skillText(skill))['allowed-tools']);
         assert.ok(!allowed.some((rule) => /^(Edit|Write|Bash|NotebookEdit)\b/.test(rule)), `${skill} must stay read-only`);
     }
 });
@@ -210,22 +211,24 @@ test('eval staging combines the plugin and its external cases without changing t
 test('the quickfix skill reads explanations by diagnostic code and may look up the Spring Boot version', () => {
     const text = readFileSync(join(pluginDir, 'skills', 'quickfix', 'SKILL.md'), 'utf8');
     const front = parseFrontMatter(text);
-    assert.deepEqual(front.arguments, ['code', 'file', 'range']);
+    assert.equal(front.arguments, undefined);
+    assert.equal(front['argument-hint'], undefined);
     assert.ok(text.includes('${CLAUDE_PLUGIN_ROOT}/explanations/<CODE>.md'));
     assert.ok(text.includes('`../../explanations/<CODE>.md` relative to this skill directory'));
     assert.ok(!/\$ARGUMENTS\[/.test(text), 'quickfix should use the named placeholders only');
-    assert.ok(front['allowed-tools'].includes(`${SCOPED_TOOL_PREFIX}getSpringBootVersion`));
+    assert.ok(parseAllowedTools(front['allowed-tools']).includes(`${SCOPED_TOOL_PREFIX}getSpringBootVersion`));
 });
 
 test('the validate skill pre-approves quickfix invocations that carry arguments', () => {
     const front = parseFrontMatter(readFileSync(join(pluginDir, 'skills', 'validate', 'SKILL.md'), 'utf8'));
-    assert.ok(front['allowed-tools'].includes('Skill(spring-tools:quickfix *)'));
-    assert.ok(!front['allowed-tools'].includes('Skill(spring-tools:quickfix)'), 'the exact-match form only covers an argument-less call');
+    const allowed = parseAllowedTools(front['allowed-tools']);
+    assert.ok(allowed.includes('Skill(spring-tools:quickfix *)'));
+    assert.ok(!allowed.includes('Skill(spring-tools:quickfix)'), 'the exact-match form only covers an argument-less call');
 });
 
 test('the create-spring-boot-project skill only grants the start.spring.io lookup and registers the new project', () => {
     const text = readFileSync(join(pluginDir, 'skills', 'create-spring-boot-project', 'SKILL.md'), 'utf8');
-    const allowed = parseFrontMatter(text)['allowed-tools'];
+    const allowed = parseAllowedTools(parseFrontMatter(text)['allowed-tools']);
     assert.ok(allowed.includes('Bash(curl -sS https://start.spring.io)'));
     assert.ok(!allowed.some((rule) => /^Bash\(curl -sS \*\)$/.test(rule)), 'no blanket curl grant');
     assert.ok(text.includes('curl -sS https://start.spring.io | grep'), 'the body must use exactly the granted lookup command');
@@ -329,6 +332,79 @@ test('negative control: a skill with an unscoped or unknown tool and a wrong nam
     assert.match(errors.join('\n'), /body mentions MCP tool 'getDiagnostics' which does not exist/);
 });
 
+test('Agent Skills allowed-tools uses portable fields and space-separated parenthesized rules', () => {
+    const allowedTools = `Read Bash(echo "hello world" && printf done) Skill(spring-tools:quickfix *) ${SCOPED_TOOL_PREFIX}getProjectList`;
+    const text = `---
+name: portable-example
+description: A portable skill used to verify the Agent Skills front matter contract.
+license: EPL-1.0
+compatibility: Requires the Spring Tools MCP server.
+metadata:
+  owner: spring-tools
+allowed-tools: ${allowedTools}
+---
+
+Use the project list.
+`;
+    assert.deepEqual(parseAllowedTools(allowedTools), [
+        'Read',
+        'Bash(echo "hello world" && printf done)',
+        'Skill(spring-tools:quickfix *)',
+        `${SCOPED_TOOL_PREFIX}getProjectList`,
+    ]);
+    assert.deepEqual(checkSkill('portable-example', text, tools, ['portable-example', 'quickfix']), []);
+    assert.deepEqual(skillToolNames(text), ['getProjectList']);
+});
+
+test('negative control: Agent Skills sequences, comma separators and unknown front matter are rejected', () => {
+    const portable = `---
+name: portable-example
+description: A portable skill used to verify invalid front matter forms.
+allowed-tools: Read Skill(spring-tools:quickfix *)
+---
+`;
+    for (const allowedTools of ['allowed-tools:\n  - Read\n  - Skill(spring-tools:quickfix *)', 'allowed-tools: [Read, Skill(spring-tools:quickfix *)]']) {
+        const text = portable.replace('allowed-tools: Read Skill(spring-tools:quickfix *)', allowedTools);
+        assert.match(checkSkill('portable-example', text, tools, ['portable-example', 'quickfix']).join('\n'), /space-separated string, not a YAML sequence/);
+    }
+    assert.throws(() => parseAllowedTools('Read, Glob'), /separated by spaces, not commas/);
+
+    const unknownFields = portable.replace('allowed-tools:', 'arguments: [code]\nargument-hint: diagnostic\nallowed-tools:');
+    const errors = checkSkill('portable-example', unknownFields, tools, ['portable-example', 'quickfix']).join('\n');
+    assert.match(errors, /field 'arguments' is not portable/);
+    assert.match(errors, /field 'argument-hint' is not portable/);
+});
+
+test('OpenCode install instructions preserve unrelated skills and backups', {
+    skip: process.platform === 'win32' && spawnSync('bash', ['--version']).status !== 0 && 'requires Bash',
+}, () => {
+    const readme = readFileSync(join(repoRoot, 'agent-plugins/spring-tools/README.md'), 'utf8');
+    const commands = readme.match(/```sh\n(mkdir -p \.agents\/skills[\s\S]*?)\n```/)[1];
+    const workspace = mkdtempSync(join(tmpdir(), 'spring-tools-opencode-install-'));
+    try {
+        const unrelated = join(workspace, '.agents', 'skills', 'other');
+        mkdirSync(unrelated, { recursive: true });
+        writeFileSync(join(unrelated, 'SKILL.md'), 'allowed-tools: Read');
+        writeFileSync(join(unrelated, 'SKILL.md.bak'), 'prior backup');
+        const installed = spawnSync('bash', ['-ec', commands], {
+            cwd: workspace, env: { ...process.env, SPRING_TOOLS_PLUGIN_ROOT: pluginDir }, encoding: 'utf8',
+        });
+        assert.equal(installed.status, 0, installed.stderr);
+        assert.equal(readFileSync(join(unrelated, 'SKILL.md'), 'utf8'), 'allowed-tools: Read');
+        assert.equal(readFileSync(join(unrelated, 'SKILL.md.bak'), 'utf8'), 'prior backup');
+        const skill = readFileSync(join(workspace, '.agents', 'skills', 'architecture', 'SKILL.md'), 'utf8');
+        assert.doesNotMatch(skill, /^allowed-tools:/m);
+    } finally {
+        rmSync(workspace, { recursive: true, force: true });
+    }
+});
+
+test('the Claude plugin references its packaged icon', () => {
+    const manifest = JSON.parse(readFileSync(join(pluginDir, '.claude-plugin', 'plugin.json'), 'utf8'));
+    assert.equal(manifest.icon, './.claude-plugin/icon.png');
+    assert.equal(existsSync(join(pluginDir, '.claude-plugin', 'icon.png')), true);
+});
+
 test('the OpenCode adapter uses the V2 MCP and permission grammar', () => {
     const config = JSON.parse(readFileSync(join(pluginDir, 'opencode', 'opencode.jsonc'), 'utf8'));
     assert.deepEqual(checkOpenCodeConfig(config), []);
@@ -390,6 +466,14 @@ test('snapshot workflow updates the portable and Claude plugin manifest versions
     assert.match(workflow, /jq --arg v "\$version" '\.version = \$v' agent-plugins\/spring-tools\/\.claude-plugin\/plugin\.json/);
     assert.match(workflow, /jq --arg v "\$version" '\.version = \$v' agent-plugins\/spring-tools\/plugin\.json/);
     assert.match(workflow, /git add agent-plugins\/spring-tools\/\.claude-plugin\/plugin\.json agent-plugins\/spring-tools\/plugin\.json/);
+});
+
+test('agent plugin checks run for publishing workflow changes', () => {
+    const workflow = readFileSync(join(repoRoot, '.github', 'workflows', 'agent-plugin-check.yml'), 'utf8');
+    for (const name of ['release-standalone-ls.yml', 'snapshot-standalone-ls.yml']) {
+        const trigger = `      - '.github/workflows/${name}'`;
+        assert.equal(workflow.split(trigger).length - 1, 2, `${name} must trigger both push and pull-request checks`);
+    }
 });
 
 test('the portable manifest explicitly disables Codex hook discovery', () => {
@@ -470,7 +554,15 @@ test('the eval suite mocks every MCP tool and keeps diagnostic recordings comple
     }
 });
 
-test('negative control: a broken eval suite is rejected', () => {
+test('diagnostic-driven review cases include the required constructor finding', () => {
+    for (const name of ['validate-finds-spring-problems', 'spring-review-skill', 'reviewer-agent-reviews-project']) {
+        const recording = join(evalsDir, name, 'mocks', 'spring-tools-mcp', 'getProjectDiagnostics.md');
+        assert.ok(existsSync(recording), `${name} needs a diagnostic override to satisfy its grader`);
+        assert.match(readFileSync(recording, 'utf8'), /JAVA_AUTOWIRED_CONSTRUCTOR/, `${name} must include the expected constructor finding`);
+    }
+});
+
+test('negative control: a broken eval suite and negative-only Agent coverage are rejected', () => {
     const dir = mkdtempSync(join(tmpdir(), 'spring-tools-evals-'));
     try {
         mkdirSync(join(dir, 'mocks', 'spring-tools-mcp'), { recursive: true });
@@ -483,6 +575,7 @@ test('negative control: a broken eval suite is rejected', () => {
         writeFileSync(join(dir, 'bad-refs', 'graders', 'tool.md'), `---\ntype: tool_used\ntool: ${SCOPED_TOOL_PREFIX}getNothing\n---\n`);
         writeFileSync(join(dir, 'bad-refs', 'graders', 'skill.md'), '---\ntype: tool_used\ntool: Skill\ninput_match: \'"skill"\\s*:\\s*"(?:[\\w-]+:)?nonexistent"\'\n---\n');
         writeFileSync(join(dir, 'bad-refs', 'graders', 'agent.md'), '---\ntype: tool_used\ntool: Agent\ninput_match: ghost-agent\n---\n');
+        writeFileSync(join(dir, 'bad-refs', 'graders', 'negative-agent.md'), '---\ntype: tool_used\ntool: Agent\ninput_match: spring-reviewer\nmin: 0\nmax: 0\n---\n');
         writeFileSync(join(dir, 'bad-refs', 'graders', 'untyped.md'), 'PASS if anything.\n');
         const errors = checkEvals(dir, tools, ['validate'], ['spring-reviewer']);
         const expect = (pattern) => assert.ok(errors.some((error) => pattern.test(error)), `expected an error matching ${pattern}, got:\n${errors.join('\n')}`);
@@ -496,6 +589,73 @@ test('negative control: a broken eval suite is rejected', () => {
         expect(/untyped\.md: no type/);
         expect(/skill 'validate' has no case/);
         expect(/agent 'spring-reviewer' has no case/);
+    } finally {
+        rmSync(dir, { recursive: true, force: true });
+    }
+});
+
+test('the mock MCP server enforces exact, wildcard and allowed-array argument constraints', (t) => {
+    const dir = mkdtempSync(join(tmpdir(), 'spring-tools-mock-expect-'));
+    const server = join(here, '..', 'evals', 'mock-mcp-server.mjs');
+    try {
+        writeFileSync(join(dir, 'findBeans.md'), `---
+expect:
+  projectName: sf7-validation
+  typeName: string
+  project: [spring-boot, spring-framework]
+---
+recorded response
+`);
+        writeFileSync(join(dir, '_tools.json'), JSON.stringify({ tools: [{
+            name: 'findBeans',
+            inputSchema: {
+                type: 'object',
+                additionalProperties: false,
+                properties: {
+                    projectName: { type: 'string' },
+                    typeName: { type: 'string' },
+                    project: { type: 'string' },
+                },
+                required: ['projectName', 'typeName', 'project'],
+            },
+        }] }));
+        const requests = [
+            { id: 1, arguments: { projectName: 'sf7-validation', typeName: 'com.example.Controller', project: 'spring-boot' } },
+            { id: 2, arguments: { projectName: 'wrong-project', typeName: 'com.example.Controller', project: 'spring-boot' } },
+            { id: 3, arguments: { projectName: 'sf7-validation', project: 'spring-boot' } },
+            { id: 4, arguments: { projectName: 'sf7-validation', typeName: 42, project: 'spring-framework' } },
+            { id: 5, arguments: { projectName: 'sf7-validation', typeName: 'com.example.Controller', project: 'spring-data-jpa' } },
+            { id: 6, arguments: { projectName: 'sf7-validation', typeName: 'com.example.Controller', project: 'spring-framework' } },
+            { id: 7, arguments: { projectName: 'sf7-validation', typeName: 'com.example.Controller', project: 'spring-boot', unexpected: true } },
+        ].map(({ id, arguments: args }) => ({ jsonrpc: '2.0', id, method: 'tools/call', params: { name: 'findBeans', arguments: args } }));
+        const result = spawnSync(process.execPath, [server], {
+            encoding: 'utf8',
+            input: `${requests.map((request) => JSON.stringify(request)).join('\n')}\n`,
+            env: { ...process.env, EVAL_MOCK_DIRS: dir },
+        });
+        if (result.error?.code === 'EPERM') {
+            t.skip('sandbox denies child process creation');
+            return;
+        }
+        assert.equal(result.status, 0, result.stderr);
+        const replies = new Map(result.stdout.trim().split('\n').map((line) => {
+            const reply = JSON.parse(line);
+            return [reply.id, reply.result];
+        }));
+        for (const id of [1, 6]) {
+            assert.equal(replies.get(id).isError, undefined);
+            assert.equal(replies.get(id).content[0].text, 'recorded response');
+        }
+        assert.equal(replies.get(2).isError, true);
+        assert.match(replies.get(2).content[0].text, /projectName.*expected "sf7-validation".*wrong-project/);
+        assert.equal(replies.get(3).isError, true);
+        assert.match(replies.get(3).content[0].text, /missing argument 'typeName'.*any string/);
+        assert.equal(replies.get(4).isError, true);
+        assert.match(replies.get(4).content[0].text, /typeName.*expected any string.*42/);
+        assert.equal(replies.get(5).isError, true);
+        assert.match(replies.get(5).content[0].text, /project.*spring-boot.*spring-framework.*spring-data-jpa/);
+        assert.equal(replies.get(7).isError, true);
+        assert.match(replies.get(7).content[0].text, /unexpected argument 'unexpected'/);
     } finally {
         rmSync(dir, { recursive: true, force: true });
     }
@@ -530,9 +690,9 @@ test('Copilot eval tool graders honor positive and negative occurrence bounds', 
     assert.equal(toolGradePasses({ type: 'tool_used', tool: 'Skill', min: 2, max: 3 }, trace), false);
 });
 
-test('Copilot evals select custom agents using the file-derived ID without plugin namespacing', () => {
-    assert.equal(copilotAgentId('spring-reviewer'), 'spring-reviewer');
-    assert.equal(copilotAgentId('spring-tools:spring-reviewer'), undefined);
+test('Copilot evals select custom agents using the plugin-qualified, file-derived ID', () => {
+    assert.equal(copilotAgentId('spring-reviewer'), 'spring-tools:spring-reviewer');
+    assert.equal(copilotAgentId('spring-tools:spring-reviewer'), 'spring-tools:spring-reviewer');
     assert.equal(copilotAgentId('spring-reviewer --evil'), undefined);
 });
 

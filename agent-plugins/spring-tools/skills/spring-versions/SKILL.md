@@ -1,14 +1,7 @@
 ---
 name: spring-versions
-description: Use when a user or agent asks which Spring Boot or Spring project version is current, whether a project is on a supported version, when OSS or commercial support ends, which releases exist or are upcoming, how to migrate across Spring versions, or whether a newer Spring Boot version is available for a project's Maven repositories. Uses the spring-tools MCP server's Spring IO release, generation and calendar tools.
-allowed-tools:
-  - mcp__plugin_spring-tools_spring-tools-mcp__getProjectList
-  - mcp__plugin_spring-tools_spring-tools-mcp__getSpringBootVersion
-  - mcp__plugin_spring-tools_spring-tools-mcp__getLatestReleaseInformation
-  - mcp__plugin_spring-tools_spring-tools-mcp__getLatestBootVersionsFromMavenRepo
-  - mcp__plugin_spring-tools_spring-tools-mcp__getReleases
-  - mcp__plugin_spring-tools_spring-tools-mcp__getGenerations
-  - mcp__plugin_spring-tools_spring-tools-mcp__getUpcomingReleases
+description: Use when a user or agent asks which Spring Boot or Spring project version is current, whether a project is on a supported version, when OSS or commercial support ends, which releases exist or are upcoming, or whether a newer Spring Boot version is available for a project's Maven repositories. Uses the spring-tools MCP server's Spring IO release, generation and calendar tools.
+allowed-tools: mcp__plugin_spring-tools_spring-tools-mcp__getProjectList mcp__plugin_spring-tools_spring-tools-mcp__getSpringBootVersion mcp__plugin_spring-tools_spring-tools-mcp__getLatestReleaseInformation mcp__plugin_spring-tools_spring-tools-mcp__getLatestBootVersionsFromMavenRepo mcp__plugin_spring-tools_spring-tools-mcp__getReleases mcp__plugin_spring-tools_spring-tools-mcp__getGenerations mcp__plugin_spring-tools_spring-tools-mcp__getUpcomingReleases
 ---
 
 Answer Spring version and support questions with the release and support data the `spring-tools` MCP server obtains from Spring IO and the project's Maven repositories. Never guess release dates or support windows from memory - they change with every release.

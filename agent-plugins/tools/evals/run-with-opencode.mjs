@@ -17,11 +17,12 @@
 //
 // Each case gets a throwaway workspace with the sf7-validation fixture, the shared skills under
 // .agents/skills, the reviewer adapter under .opencode/agents, and a custom OpenCode config whose
-// MCP server replays the recorded mocks. No language server and no network are needed. OpenCode's
+// MCP server replays the recorded mocks. The language server and Spring/Maven services stay offline,
+// but model and LLM-judge calls still require provider network access and credentials. OpenCode's
 // JSON event stream supplies tool calls; the mock server supplies the authoritative MCP trace.
 
 import { spawnSync } from 'node:child_process';
-import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -49,6 +50,14 @@ function stageWorkspace(caseRoot) {
     mkdirSync(workspace, { recursive: true });
     cpSync(fixture, join(workspace, 'sf7-validation'), { recursive: true, filter: (src) => !/[/\\](target|build)([/\\]|$)/.test(src) });
     cpSync(join(pluginDir, 'skills'), join(workspace, '.agents', 'skills'), { recursive: true });
+    // OpenCode ignores shared skills carrying allowed-tools. Its own permission rules supply the
+    // equivalent restrictions, so remove that host-incompatible field from the staged copies only.
+    for (const skill of readdirSync(join(workspace, '.agents', 'skills'))) {
+        const file = join(workspace, '.agents', 'skills', skill, 'SKILL.md');
+        if (existsSync(file)) {
+            writeFileSync(file, readFileSync(file, 'utf8').replace(/^allowed-tools:.*\r?\n/gm, ''));
+        }
+    }
     mkdirSync(join(workspace, '.opencode', 'agents'), { recursive: true });
     cpSync(join(pluginDir, 'opencode', 'agents', 'spring-reviewer.md'), join(workspace, '.opencode', 'agents', 'spring-reviewer.md'));
     return workspace;

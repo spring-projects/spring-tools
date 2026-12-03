@@ -1,6 +1,6 @@
 buildscript {
 	ext {
-		springBootVersion = '2.5.1'
+		springBootVersion = '2.7.18'
 	}
 	repositories {
 		mavenCentral()
@@ -11,7 +11,7 @@ buildscript {
 }
 
 plugins {
-    id 'org.springframework.boot' version '2.5.1'
+    id 'org.springframework.boot' version '2.7.18'
 }
 
 apply plugin: 'java'
@@ -19,8 +19,8 @@ apply plugin: 'eclipse'
 apply plugin: 'io.spring.dependency-management'
 
 jar {
-	baseName = 'empty-boot-1.4.0-web-app'
-	version = '0.0.1-SNAPSHOT'
+	archiveBaseName = 'empty-boot-1.4.0-web-app'
+	archiveVersion = '0.0.1-SNAPSHOT'
 }
 
 sourceCompatibility = 11

@@ -1,0 +1,5 @@
+// Trimmed down from the reproducer of spring-projects/spring-tools#2118:
+// Java source folder that contains non-Java files (notes.txt, .project, .settings/)
+plugins {
+    id 'java'
+}

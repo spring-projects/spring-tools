@@ -91,6 +91,31 @@ public class GradleProjectTest {
         assertArrayEquals(new String[]{"test-resource-1.txt"}, resources.toArray(new String[resources.size()]));
     }
 
+    /**
+     * https://github.com/spring-projects/spring-tools/issues/2118
+     * A Java source folder must remain a Java source folder even if it contains non-Java files
+     * (notes.txt, IDE metadata such as .project and .settings/)
+     */
+    @Test
+    void javaSourceFolderWithNonJavaFiles() throws Exception {
+        GradleJavaProject project = getGradleProject("test-app-3-non-java-files");
+        Path projectDir = Paths.get(GradleProjectTest.class.getResource("/test-app-3-non-java-files").toURI());
+
+        List<File> javaSourceFolders = IClasspathUtil.getProjectJavaSourceFoldersWithoutTests(project.getClasspath()).toList();
+        assertEquals(List.of(projectDir.resolve("src/main/java").toFile()), javaSourceFolders);
+
+        // test sources are Java sources, but test ones
+        assertEquals(List.of(projectDir.resolve("src/test/java").toFile()),
+                IClasspathUtil.getProjectTestJavaSources(project.getClasspath()).toList());
+
+        // resources folder is a source folder, but not a Java one
+        assertTrue(IClasspathUtil.getSourceFolders(project.getClasspath())
+                .anyMatch(f -> f.equals(projectDir.resolve("src/main/resources").toFile())));
+
+        String of = getOutputFolder(project).toString();
+        assertTrue(of.endsWith("/bin") || of.endsWith("/bin/main"));
+    }
+
     @Test
     void testGradleFileChanges() throws Exception {
         Path testProjectPath = Paths.get(GradleProjectTest.class.getResource("/empty-gradle-project").toURI());

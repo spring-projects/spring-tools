@@ -12,17 +12,25 @@ package org.springframework.ide.vscode.commons.gradle;
 
 import java.io.File;
 import java.net.MalformedURLException;
+import java.io.IOException;
 import java.net.URI;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.Collection;
+import java.util.LinkedHashSet;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Stream;
 
 import org.gradle.tooling.model.build.BuildEnvironment;
-import org.gradle.tooling.model.eclipse.EclipseExternalDependency;
-import org.gradle.tooling.model.eclipse.EclipseProject;
-import org.gradle.tooling.model.eclipse.EclipseSourceDirectory;
+import org.gradle.tooling.model.DomainObjectSet;
+import org.gradle.tooling.model.UnsupportedMethodException;
+import org.gradle.tooling.model.idea.IdeaContentRoot;
+import org.gradle.tooling.model.idea.IdeaDependency;
+import org.gradle.tooling.model.idea.IdeaModule;
+import org.gradle.tooling.model.idea.IdeaProject;
+import org.gradle.tooling.model.idea.IdeaSingleEntryLibraryDependency;
+import org.gradle.tooling.model.idea.IdeaSourceDirectory;
 import org.springframework.ide.vscode.commons.java.IClasspath;
 import org.springframework.ide.vscode.commons.java.JavaUtils;
 import org.springframework.ide.vscode.commons.protocol.java.Classpath;
@@ -44,12 +52,18 @@ public class GradleProjectClasspath implements IClasspath {
 	private static final String JAVA_RUNTIME_VERSION = "java.runtime.version";
 	private static final String JAVA_BOOT_CLASS_PATH = "sun.boot.class.path";
 
-	private EclipseProject project;
+	// Output folders as the Eclipse model used to report them. IDEA model doesn't provide output folders by default.
+	private static final String MAIN_OUTPUT_FOLDER = "bin/main";
+	private static final String TEST_OUTPUT_FOLDER = "bin/test";
+
+	private IdeaModule project;
+	private File projectDir;
 	private BuildEnvironment buildEnvironment;
 
 	public GradleProjectClasspath(GradleCore gradle, File projectDir) throws GradleException {
 		super();
-		this.project = gradle.getModel(projectDir, EclipseProject.class);
+		this.projectDir = projectDir;
+		this.project = findModule(gradle.getModel(projectDir, IdeaProject.class), projectDir);
 		this.buildEnvironment = gradle.getModel(projectDir, BuildEnvironment.class);
 	}
 
@@ -75,45 +89,80 @@ public class GradleProjectClasspath implements IClasspath {
 				entries.add(cpe);
 			});
 
-			for (EclipseExternalDependency dep : project.getClasspath()) {
-				entries.add(new CPE(Classpath.ENTRY_KIND_BINARY, dep.getFile().getAbsolutePath()));
+			Set<File> libraries = new LinkedHashSet<>();
+			for (IdeaDependency dep : project.getDependencies()) {
+				if (dep instanceof IdeaSingleEntryLibraryDependency lib && lib.getFile() != null) {
+					libraries.add(lib.getFile().getAbsoluteFile());
+				}
 			}
-/**			for (EclipseProjectDependency dep : project.getProjectDependencies()) {
-				EclipseProject peer = findPeer(root, dep.getTargetProject().getName());
-				if (peer != null) {
-					for (EclipseSourceDirectory sf : peer.getSourceDirectories()) {
-						entries.add(createSourceCPE(peer, sf));
-					}
-				}
-			} */
-			for (EclipseSourceDirectory sf : project.getSourceDirectories()) {
-				CPE cpe = createSourceCPE(project, sf);
-				cpe.setOwn(true);
-				try (Stream<Path> walk = Files.walk(sf.getDirectory().toPath())) {
-					cpe.setJavaContent(!walk.filter(Files::isRegularFile).anyMatch(p -> !p.startsWith(".") && !p.getFileName().toString().endsWith(".java")));
-				}
-				boolean isTest = false;
-				try {
-					isTest = sf.getClasspathAttributes().stream().filter(attr -> "gradle_used_by_scope".equals(attr.getName()) && "test".equals(attr.getValue())).findFirst().isPresent();
-				} catch (Throwable t) {
-					log.error("{}", t);
-				}
-				cpe.setTest(isTest);
-				entries.add(cpe);
+			for (File lib : libraries) {
+				entries.add(new CPE(Classpath.ENTRY_KIND_BINARY, lib.getAbsolutePath()));
+			}
+
+			for (IdeaContentRoot root : project.getContentRoots()) {
+				// Java content is what gets compiled (java, groovy, kotlin...) as opposed to resources
+				addSourceEntries(entries, root.getSourceDirectories(), true, false);
+				addSourceEntries(entries, root.getTestDirectories(), true, true);
+				addSourceEntries(entries, resourceDirectories(root, false), false, false);
+				addSourceEntries(entries, resourceDirectories(root, true), false, true);
 			}
 			return entries.build();
 		}
 	}
 
-	private static CPE createSourceCPE(EclipseProject project, EclipseSourceDirectory sf) {
-		File sourceFolder = sf.getDirectory();
-		String of = sf.getOutput();
-		return CPE.source(sourceFolder.getAbsoluteFile(), new File(project.getProjectDirectory(), of));
+	private void addSourceEntries(Builder<CPE> entries, Collection<? extends IdeaSourceDirectory> dirs, boolean javaContent, boolean test) {
+		for (IdeaSourceDirectory sf : dirs) {
+			File dir = sf.getDirectory();
+			if (dir == null || !dir.isDirectory()) {
+				continue;
+			}
+			CPE cpe = CPE.source(dir.getAbsoluteFile(), new File(projectDir, test ? TEST_OUTPUT_FOLDER : MAIN_OUTPUT_FOLDER));
+			cpe.setOwn(true);
+			cpe.setTest(test);
+			cpe.setJavaContent(javaContent);
+			entries.add(cpe);
+		}
+	}
+
+	private static Collection<? extends IdeaSourceDirectory> resourceDirectories(IdeaContentRoot root, boolean test) {
+		try {
+			DomainObjectSet<? extends IdeaSourceDirectory> dirs = test ? root.getTestResourceDirectories() : root.getResourceDirectories();
+			return dirs;
+		} catch (UnsupportedMethodException e) {
+			// Gradle older than 4.7 doesn't report resource folders
+			return Set.of();
+		}
+	}
+
+	private static IdeaModule findModule(IdeaProject ideaProject, File projectDir) {
+		if (ideaProject == null) {
+			return null;
+		}
+		File dir = projectDir.getAbsoluteFile();
+		IdeaModule first = null;
+		for (IdeaModule module : ideaProject.getModules()) {
+			if (first == null) {
+				first = module;
+			}
+			File moduleDir = module.getGradleProject() == null ? null : module.getGradleProject().getProjectDirectory();
+			if (moduleDir != null && sameFile(moduleDir, dir)) {
+				return module;
+			}
+		}
+		return first;
+	}
+
+	private static boolean sameFile(File a, File b) {
+		try {
+			return a.getCanonicalFile().equals(b.getCanonicalFile());
+		} catch (IOException e) {
+			return a.getAbsoluteFile().equals(b.getAbsoluteFile());
+		}
 	}
 
 	@Override
 	public String getName() {
-		return project == null ? null : project.getName();
+		return project == null ? null : project.getGradleProject().getName();
 	}
 	
 	@Override

@@ -62,6 +62,10 @@ public class SpringMetamodelIndex {
 		return Collections.unmodifiableCollection(this.projectRootElements.values());
 	}
 
+	public ProjectElement getProject(String projectName) {
+		return projectName != null ? this.projectRootElements.get(projectName) : null;
+	}
+
 	public DocumentElement getDocument(String docURI) {
 		for (ProjectElement project : this.projectRootElements.values()) {
 			DocumentElement document = project.getDocument(docURI);

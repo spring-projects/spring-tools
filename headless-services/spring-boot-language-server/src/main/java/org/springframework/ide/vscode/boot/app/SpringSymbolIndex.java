@@ -105,6 +105,7 @@ import com.google.common.collect.ImmutableList;
 public class SpringSymbolIndex implements InitializingBean, SpringIndex {
 
 	private static final String QUERY_PARAM_LOCATION_PREFIX = "locationPrefix:";
+	private static final String QUERY_PARAM_PROJECT_NAME = "projectName:";
 	
 	@Autowired SimpleLanguageServer server;
 	@Autowired BootJavaConfig config;
@@ -729,19 +730,20 @@ public class SpringSymbolIndex implements InitializingBean, SpringIndex {
 	
 	private List<WorkspaceSymbol> getAllSymbolsFromMetamodelIndex(String query) {
 		Collection<ProjectElement> projects = springIndex.getProjects();
-		
-		String locationPrefix = "";
-		if (query.startsWith(QUERY_PARAM_LOCATION_PREFIX)) {
+		Predicate<DocumentElement> documentPredicate = (document) -> true;
 
-			int separatorIndex = query.indexOf("?");
-			if (separatorIndex > 0) {
-				locationPrefix = query.substring(QUERY_PARAM_LOCATION_PREFIX.length(), separatorIndex);
-				query = query.substring(separatorIndex + 1);
-			}
-			else {
-				locationPrefix = query.substring(QUERY_PARAM_LOCATION_PREFIX.length());
-				query = query.substring(QUERY_PARAM_LOCATION_PREFIX.length() + locationPrefix.length());
-			}
+		if (query.startsWith(QUERY_PARAM_LOCATION_PREFIX)) {
+			String locationPrefix = extractQueryParamValue(query, QUERY_PARAM_LOCATION_PREFIX);
+			query = removeQueryParam(query);
+
+			documentPredicate = (document) -> document.getDocURI().startsWith(locationPrefix);
+		}
+		else if (query.startsWith(QUERY_PARAM_PROJECT_NAME)) {
+			String projectName = extractQueryParamValue(query, QUERY_PARAM_PROJECT_NAME);
+			query = removeQueryParam(query);
+
+			ProjectElement project = springIndex.getProject(projectName);
+			projects = project != null ? List.of(project) : List.of();
 		}
 
 		if (query.startsWith("*")) {
@@ -749,15 +751,32 @@ public class SpringSymbolIndex implements InitializingBean, SpringIndex {
 		}
 
 		final String finalQuery = query;
-		final String finalLocationPrefix = locationPrefix;
+		Predicate<DocumentSymbol> symbolPredicate = query.length() > 0 ? (symbol) -> StringUtil.containsCharactersCaseInsensitive(symbol.getName(), finalQuery) : (symbol) -> true;
 		
-		Predicate<DocumentElement> locationPredicate = (document) -> document.getDocURI().startsWith(finalLocationPrefix);
-		Predicate<DocumentSymbol> symbolPredicate = query != null && query.length() > 0 ? (symbol) -> StringUtil.containsCharactersCaseInsensitive(symbol.getName(), finalQuery) : (symbol) -> true;
-		
-		List<WorkspaceSymbol> workspaceSymbols = SpringIndexToSymbolsConverter.createWorkspaceSymbols(projects, locationPredicate, symbolPredicate);
+		List<WorkspaceSymbol> workspaceSymbols = SpringIndexToSymbolsConverter.createWorkspaceSymbols(projects, documentPredicate, symbolPredicate);
 		return workspaceSymbols;
 	}
 	
+	/**
+	 * Extracts the value of a query parameter of the form {@code <param>:<value>?<query>}
+	 * (with the {@code ?<query>} part being optional).
+	 */
+	private static String extractQueryParamValue(String query, String param) {
+		int separatorIndex = query.indexOf("?");
+		return separatorIndex > 0
+				? query.substring(param.length(), separatorIndex)
+				: query.substring(param.length());
+	}
+
+	/**
+	 * Removes the leading {@code <param>:<value>?} part from the query
+	 * and returns the remaining symbol query (empty if there is none).
+	 */
+	private static String removeQueryParam(String query) {
+		int separatorIndex = query.indexOf("?");
+		return separatorIndex > 0 ? query.substring(separatorIndex + 1) : "";
+	}
+
 	synchronized private CompletableFuture<IJavaProject> projectInitializedFuture(IJavaProject project) {
 		if (project == null) {
 			return CompletableFuture.completedFuture(null);

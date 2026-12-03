@@ -121,4 +121,49 @@ public class SpringIndexerMultiProjectTest {
         }
     }
 
+    @Test
+    void testQueryingSymbolsForProjectName() throws Exception {
+        List<? extends WorkspaceSymbol> symbols = indexer.getAllSymbols("projectName:test-annotation-indexing-large-multiproject-2");
+        assertEquals(110, symbols.size());
+
+        for (WorkspaceSymbol symbol : symbols) {
+            assertTrue(symbol.getLocation().getLeft().getUri().startsWith(projectUri2));
+        }
+    }
+
+    @Test
+    void testQueryingSymbolsForProjectNameWithNoLimit() throws Exception {
+        List<? extends WorkspaceSymbol> symbols = indexer.getAllSymbols("projectName:test-annotation-indexing-large-multiproject-2?*");
+        assertEquals(110, symbols.size());
+
+        for (WorkspaceSymbol symbol : symbols) {
+            assertTrue(symbol.getLocation().getLeft().getUri().startsWith(projectUri2));
+        }
+    }
+
+    @Test
+    void testQueryingSymbolsForProjectNameWithQuery() throws Exception {
+        List<? extends WorkspaceSymbol> symbols = indexer.getAllSymbols("projectName:test-annotation-indexing-large-multiproject-2?seventhWowSuperBean");
+        assertEquals(10, symbols.size());
+
+        for (WorkspaceSymbol symbol : symbols) {
+            assertTrue(symbol.getLocation().getLeft().getUri().startsWith(projectUri2));
+        }
+
+        symbols = indexer.getAllSymbols("projectName:test-annotation-indexing-large-multiproject-1?seventhWowSuperBean");
+        assertEquals(0, symbols.size());
+
+        symbols = indexer.getAllSymbols("projectName:test-annotation-indexing-large-multiproject-1?eigthBean");
+        assertTrue(symbols.size() > 0);
+        for (WorkspaceSymbol symbol : symbols) {
+            assertTrue(symbol.getLocation().getLeft().getUri().startsWith(projectUri1));
+        }
+    }
+
+    @Test
+    void testQueryingSymbolsForUnknownProjectName() throws Exception {
+        List<? extends WorkspaceSymbol> symbols = indexer.getAllSymbols("projectName:unknown-project?*");
+        assertEquals(0, symbols.size());
+    }
+
 }

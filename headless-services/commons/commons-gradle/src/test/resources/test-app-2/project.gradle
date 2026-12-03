@@ -16,7 +16,9 @@ repositories {
     mavenCentral()
 }
 
-sourceCompatibility = 11
+java {
+    sourceCompatibility = JavaVersion.VERSION_11
+}
 
 dependencies {
     // The production code uses Guava

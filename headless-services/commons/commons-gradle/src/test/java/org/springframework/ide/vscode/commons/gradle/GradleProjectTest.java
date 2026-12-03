@@ -76,7 +76,7 @@ public class GradleProjectTest {
     void testEclipseGradleProject() throws Exception {
         GradleJavaProject project = getGradleProject("empty-gradle-project");
         List<File> nonSystemClasspathEntries = IClasspathUtil.getBinaryRoots(project.getClasspath(), (cpe) -> !cpe.isSystem());
-        assertEquals(69, nonSystemClasspathEntries.size());
+        assertEquals(74, nonSystemClasspathEntries.size());
     }
 
     @Test
@@ -161,7 +161,7 @@ public class GradleProjectTest {
             assertNotNull(cachedProject);
 
             List<File> nonSystemClasspathEntries = IClasspathUtil.getBinaryRoots(cachedProject.getClasspath(), (cpe) -> !cpe.isSystem());
-            assertEquals(69, nonSystemClasspathEntries.size());
+            assertEquals(74, nonSystemClasspathEntries.size());
 
             fileObserver.notifyFileChanged(gradleFile.toURI().toASCIIString());
             assertNull(projectChanged[0]);
@@ -171,7 +171,7 @@ public class GradleProjectTest {
             assertNotNull(projectChanged[0]);
             assertEquals(cachedProject, projectChanged[0]);
             nonSystemClasspathEntries = IClasspathUtil.getBinaryRoots(cachedProject.getClasspath(), (cpe) -> !cpe.isSystem());
-            assertEquals(70, nonSystemClasspathEntries.size());
+            assertEquals(75, nonSystemClasspathEntries.size());
 
 
             fileObserver.notifyFileDeleted(gradleFile.toURI().toASCIIString());

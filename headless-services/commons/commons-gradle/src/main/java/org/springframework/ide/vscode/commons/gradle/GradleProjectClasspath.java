@@ -14,6 +14,7 @@ import java.io.File;
 import java.io.IOException;
 import java.net.MalformedURLException;
 import java.net.URI;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.Collection;
@@ -196,11 +197,29 @@ public class GradleProjectClasspath implements IClasspath {
 	}
 
 	/**
-	 * Version of the JDK that the {@link #getJavaHome()} belongs to
+	 * Version of the JDK that the {@link #getJavaHome()} belongs to.
+	 * <p>
+	 * Read from the JDK's <code>release</code> file rather than from the Tooling API model. The model
+	 * uses <code>org.gradle.api.JavaVersion</code> enum, which a Tooling API client cannot deserialize
+	 * for Java versions it doesn't know about, i.e. newer than the client itself.
 	 */
 	private String getJdkVersion() {
-		InstalledJdk jdk = jdk();
-		return jdk != null && jdk.getJavaVersion() != null ? jdk.getJavaVersion().toString() : System.getProperty(JAVA_RUNTIME_VERSION);
+		String version = getJavaHome().map(GradleProjectClasspath::readJavaVersion).orElse(null);
+		return version != null ? version : System.getProperty(JAVA_RUNTIME_VERSION);
+	}
+
+	private static String readJavaVersion(Path javaHome) {
+		Path release = javaHome.resolve("release");
+		if (Files.isRegularFile(release)) {
+			try (Stream<String> lines = Files.lines(release)) {
+				return lines.filter(l -> l.startsWith("JAVA_VERSION="))
+						.map(l -> l.substring("JAVA_VERSION=".length()).replace("\"", "").trim())
+						.findFirst().orElse(null);
+			} catch (IOException | RuntimeException e) {
+				log.warn("Cannot read Java version from {}", release, e);
+			}
+		}
+		return null;
 	}
 
 	/**
@@ -208,17 +227,26 @@ public class GradleProjectClasspath implements IClasspath {
 	 * toolchains settings). Falls back to the version of the JDK running the build.
 	 */
 	public String getJavaRuntimeVersion() {
-		IdeaJavaLanguageSettings settings = javaLanguageSettings();
-		if (settings != null && settings.getLanguageLevel() != null) {
-			return settings.getLanguageLevel().toString();
+		try {
+			IdeaJavaLanguageSettings settings = javaLanguageSettings();
+			if (settings != null && settings.getLanguageLevel() != null) {
+				return settings.getLanguageLevel().toString();
+			}
+		} catch (RuntimeException e) {
+			// Java version unknown to this Tooling API client
+			log.warn("Cannot determine Java language level of the project", e);
 		}
 		return getJdkVersion();
 	}
 
 	public Optional<Path> getJavaHome() {
-		InstalledJdk jdk = jdk();
-		if (jdk != null && jdk.getJavaHome() != null) {
-			return Optional.of(jdk.getJavaHome().toPath());
+		try {
+			InstalledJdk jdk = jdk();
+			if (jdk != null && jdk.getJavaHome() != null) {
+				return Optional.of(jdk.getJavaHome().toPath());
+			}
+		} catch (RuntimeException e) {
+			log.warn("Cannot determine JDK of the project", e);
 		}
 		if (buildEnvironment == null) {
 			return Optional.of(Paths.get(System.getProperty(JAVA_HOME)));

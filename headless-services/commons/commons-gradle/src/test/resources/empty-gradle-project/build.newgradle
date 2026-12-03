@@ -1,6 +1,6 @@
 buildscript {
 	ext {
-		springBootVersion = '2.7.18'
+		springBootVersion = '3.5.8'
 	}
 	repositories {
 		mavenCentral()
@@ -11,7 +11,7 @@ buildscript {
 }
 
 plugins {
-    id 'org.springframework.boot' version '2.7.18'
+    id 'org.springframework.boot' version '3.5.8'
 }
 
 apply plugin: 'java'
@@ -23,7 +23,9 @@ jar {
 	archiveVersion = '0.0.1-SNAPSHOT'
 }
 
-sourceCompatibility = 11
+java {
+    sourceCompatibility = JavaVersion.VERSION_17
+}
 
 repositories {
 	mavenCentral()

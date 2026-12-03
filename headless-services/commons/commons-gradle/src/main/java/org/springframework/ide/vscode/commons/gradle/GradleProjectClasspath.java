@@ -23,8 +23,6 @@ import java.util.Set;
 import java.util.stream.Stream;
 
 import org.gradle.tooling.model.build.BuildEnvironment;
-import org.gradle.tooling.model.DomainObjectSet;
-import org.gradle.tooling.model.UnsupportedMethodException;
 import org.gradle.tooling.model.idea.IdeaContentRoot;
 import org.gradle.tooling.model.idea.IdeaDependency;
 import org.gradle.tooling.model.idea.IdeaJavaLanguageSettings;
@@ -105,8 +103,8 @@ public class GradleProjectClasspath implements IClasspath {
 				// Java content is what gets compiled (java, groovy, kotlin...) as opposed to resources
 				addSourceEntries(entries, root.getSourceDirectories(), true, false);
 				addSourceEntries(entries, root.getTestDirectories(), true, true);
-				addSourceEntries(entries, resourceDirectories(root, false), false, false);
-				addSourceEntries(entries, resourceDirectories(root, true), false, true);
+				addSourceEntries(entries, root.getResourceDirectories(), false, false);
+				addSourceEntries(entries, root.getTestResourceDirectories(), false, true);
 			}
 			return entries.build();
 		}
@@ -132,7 +130,7 @@ public class GradleProjectClasspath implements IClasspath {
 	 * doesn't provide actual output locations for JVM projects.
 	 */
 	private File outputFolder(File sourceDir, boolean javaContent, boolean test) {
-		File buildDir = buildDirectory();
+		File buildDir = project.getGradleProject().getBuildDirectory();
 		String sourceSet = test ? "test" : "main";
 		if (javaContent) {
 			String language = sourceDir.getName().toLowerCase();
@@ -142,44 +140,16 @@ public class GradleProjectClasspath implements IClasspath {
 		}
 	}
 
-	private File buildDirectory() {
-		try {
-			File buildDir = project.getGradleProject().getBuildDirectory();
-			if (buildDir != null) {
-				return buildDir;
-			}
-		} catch (UnsupportedMethodException e) {
-			// fall through to the default
-		}
-		return new File(projectDir, "build");
-	}
-
-	private static Collection<? extends IdeaSourceDirectory> resourceDirectories(IdeaContentRoot root, boolean test) {
-		try {
-			DomainObjectSet<? extends IdeaSourceDirectory> dirs = test ? root.getTestResourceDirectories() : root.getResourceDirectories();
-			return dirs;
-		} catch (UnsupportedMethodException e) {
-			// Gradle older than 4.7 doesn't report resource folders
-			return Set.of();
-		}
-	}
-
 	private static IdeaModule findModule(IdeaProject ideaProject, File projectDir) {
-		if (ideaProject == null) {
-			return null;
-		}
 		File dir = projectDir.getAbsoluteFile();
-		IdeaModule first = null;
 		for (IdeaModule module : ideaProject.getModules()) {
-			if (first == null) {
-				first = module;
-			}
-			File moduleDir = module.getGradleProject() == null ? null : module.getGradleProject().getProjectDirectory();
+			File moduleDir = module.getGradleProject().getProjectDirectory();
 			if (moduleDir != null && sameFile(moduleDir, dir)) {
 				return module;
 			}
 		}
-		return first;
+		log.error("No Gradle project found in {}", projectDir);
+		return null;
 	}
 
 	private static boolean sameFile(File a, File b) {
@@ -217,23 +187,12 @@ public class GradleProjectClasspath implements IClasspath {
 	}
 
 	private IdeaJavaLanguageSettings javaLanguageSettings() {
-		try {
-			return ideaProject == null ? null : ideaProject.getJavaLanguageSettings();
-		} catch (UnsupportedMethodException e) {
-			return null;
-		}
+		return ideaProject == null ? null : ideaProject.getJavaLanguageSettings();
 	}
 
 	private InstalledJdk jdk() {
 		IdeaJavaLanguageSettings settings = javaLanguageSettings();
-		if (settings != null) {
-			try {
-				return settings.getJdk();
-			} catch (UnsupportedMethodException e) {
-				// ignore
-			}
-		}
-		return null;
+		return settings == null ? null : settings.getJdk();
 	}
 
 	/**

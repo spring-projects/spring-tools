@@ -11,8 +11,8 @@
 package org.springframework.ide.vscode.commons.gradle;
 
 import java.io.File;
-import java.net.MalformedURLException;
 import java.io.IOException;
+import java.net.MalformedURLException;
 import java.net.URI;
 import java.nio.file.Path;
 import java.nio.file.Paths;

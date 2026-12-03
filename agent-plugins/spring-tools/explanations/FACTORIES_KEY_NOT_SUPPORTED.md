@@ -1,7 +1,7 @@
 ## Explanations
 This error indicates that a `META-INF/spring.factories` file registers auto-configuration classes under the key `org.springframework.boot.autoconfigure.EnableAutoConfiguration`. Spring Boot 3.0 removed support for this key: auto-configurations must instead be listed in `META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports`, one fully qualified class name per line. Spring Boot 2.7 introduced the imports file and deprecated loading auto-configurations from `spring.factories`; with Spring Boot 3.0 entries under the `EnableAutoConfiguration` key are silently ignored, so an auto-configuration that is still registered only there never becomes active.
 
-Only the `EnableAutoConfiguration` key is affected. Other `spring.factories` keys (for example `org.springframework.context.ApplicationListener`, `org.springframework.boot.env.EnvironmentPostProcessor` or `org.springframework.boot.autoconfigure.AutoConfigurationImportFilter`) continue to work and are not reported.
+This diagnostic applies to the `EnableAutoConfiguration` key. Keep other registrations, such as `org.springframework.context.ApplicationListener`, in `spring.factories`. For `EnvironmentPostProcessor` registrations, Spring Boot 2.x and 3.x use the `org.springframework.boot.env.EnvironmentPostProcessor` key. Spring Boot 4.0 introduced the `org.springframework.boot.EnvironmentPostProcessor` key and kept the old key through 4.1. Spring Boot 4.2 requires the new key and Java import.
 
 The language server reconciles `spring.factories` files and raises this error when the problem is enabled explicitly in the settings, or, in the default automatic mode, when the project's Spring Boot version is 3.0.0 or newer. The marker covers the whole key/value pair, including any continuation lines. There is no automatic quick fix; move the entries to the imports file by hand as shown below.
 
@@ -9,6 +9,8 @@ For more details, see the official Spring Boot documentation:
 - [Spring Boot 3.0 Migration Guide: Auto-configuration Files](https://github.com/spring-projects/spring-boot/wiki/Spring-Boot-3.0-Migration-Guide#auto-configuration-files) (removal of the `EnableAutoConfiguration` key; other keys are unaffected; libraries targeting 2.x and 3.x can list classes in both files)
 - [Spring Boot 2.7 Release Notes: Auto-configuration Registration](https://github.com/spring-projects/spring-boot/wiki/Spring-Boot-2.7-Release-Notes#auto-configuration-registration) (introduction of the imports file and the `@AutoConfiguration` annotation; `spring.factories` entries still honored in 2.7 and de-duplicated)
 - [Creating Your Own Auto-configuration: Locating Auto-configuration Candidates](https://docs.spring.io/spring-boot/reference/features/developing-auto-configuration.html#features.developing-auto-configuration.locating-auto-configuration-candidates) (file format, `#` comments, `$` for nested classes, and why auto-configurations must not be component-scanned)
+- [Spring Boot 4.2 release notes](https://github.com/spring-projects/spring-boot/wiki/Spring-Boot-4.2-Release-Notes#incompatibility-with-spring-cloud-bindings) (removal of the old `EnvironmentPostProcessor` type)
+- [Spring Boot `EnvironmentPostProcessor` API](https://docs.spring.io/spring-boot/api/java/org/springframework/boot/EnvironmentPostProcessor.html) (current type and registration key)
 
 ## Fixes
 **Fix 1: Move the entries to `META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports`**
@@ -26,11 +28,13 @@ org.springframework.boot.env.EnvironmentPostProcessor=\
 com.mycorp.libx.env.LibXEnvironmentPostProcessor
 ```
 
-*After (`META-INF/spring.factories`, only the unaffected key remains):*
+*After (`META-INF/spring.factories`, Spring Boot 3.x):*
 ```properties
 org.springframework.boot.env.EnvironmentPostProcessor=\
 com.mycorp.libx.env.LibXEnvironmentPostProcessor
 ```
+
+For Spring Boot 4.2 or newer, use `org.springframework.boot.EnvironmentPostProcessor` as both the key and the Java type.
 
 *After (`META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports`):*
 ```properties

@@ -90,12 +90,12 @@ public class RequestMappingMcpTools {
 	}
 
 	@McpTool(description = """
-			Find request mappings by HTTP method (GET, POST, PUT, DELETE, PATCH, etc.).
+			Find request mappings by HTTP method (GET, POST, PUT, DELETE, PATCH, QUERY, etc.).
 			Returns all endpoints that handle the specified HTTP method.
 			""", annotations = @McpTool.McpAnnotations(readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = false))
 	public List<RequestMappingInfo> findRequestMappingsByMethod(
 			@McpToolParam(description = "IDE project name from getProjectList().projectName (case-insensitive match)") String projectName,
-			@McpToolParam(description = "the HTTP method to filter by (e.g., 'GET', 'POST', 'PUT', 'DELETE', 'PATCH')") String httpMethod) throws Exception {
+			@McpToolParam(description = "the HTTP method to filter by (e.g., 'GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'QUERY')") String httpMethod) throws Exception {
 		
 		logger.info("find request mappings by method: {} for project: {}", httpMethod, projectName);
 		

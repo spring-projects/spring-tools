@@ -1,6 +1,6 @@
 ---
 expect:
-  project: string
+  project: spring-boot
 ---
 [
   {

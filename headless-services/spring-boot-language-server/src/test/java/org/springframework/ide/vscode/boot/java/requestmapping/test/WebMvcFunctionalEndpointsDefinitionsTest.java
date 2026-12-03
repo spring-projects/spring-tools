@@ -95,6 +95,25 @@ public class WebMvcFunctionalEndpointsDefinitionsTest {
 	}
 	
 	@Test
+	void testMvcStaticQueryMethodRoute() throws Exception {
+		String routerMethod = """
+			@Bean
+			RouterFunction<ServerResponse> queryRoute() {
+				HandlerImplementation handler = new HandlerImplementation();
+
+				return route(method(HttpMethod.QUERY).and(path("/query")), handler::getPerson);
+			}
+			""";
+
+		Bean bean = indexRouterMethod("queryRoute", routerMethod);
+		List<WebfluxHandlerMethodIndexElement> routes = getWebfluxIndexElements(bean.getChildren(), "/query", "QUERY");
+
+		assertEquals(1, routes.size());
+		assertEquals("/query", routes.get(0).getPath());
+		assertEquals("[QUERY]", Arrays.toString(routes.get(0).getHttpMethods()));
+	}
+
+	@Test
 	void testMvcBuilderSimpleMethodRoute() throws Exception {
 		String routerMethod = """
 			@Bean

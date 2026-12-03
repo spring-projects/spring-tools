@@ -147,7 +147,14 @@ public class SpringVersionsAndGenerations {
 
 	private Generation findCorrespondingGeneration(List<Generation> generations, Version version) throws Exception {
 		for (Generation gen : generations) {
-			Version genVersion = SpringProjectUtil.getVersionFromGeneration(gen.getName());
+			Version genVersion;
+			try {
+				genVersion = SpringProjectUtil.getVersionFromGeneration(gen.getName());
+			}
+			catch (IllegalArgumentException e) {
+				// Older Spring Cloud generations use names such as Finchley.x.
+				continue;
+			}
 
 			if (genVersion.getMajor() == version.getMajor()
 					&& genVersion.getMinor() == version.getMinor()) {

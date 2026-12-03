@@ -2,7 +2,7 @@
 max_turns: 12
 allowed_tools: [Read, Glob, Grep, Skill]
 tags: [smoke, versions]
-expected_outcome: Claude compares the project's Spring Boot 4.0.0 with the latest release 4.1.1 reported by the language server, notes that the project is behind (4.0.8 is the latest patch) and gives the OSS support end date 2027-07-31 for the current generation.
+expected_outcome: The agent compares the project's Spring Boot 4.0.0 with the latest release 4.2.0, reports 4.0.10 as the latest patch in the installed generation, and distinguishes the two generations' OSS support dates.
 ---
 
-Is this project on a current Spring Boot version? Tell me what it uses, what the latest release is, and how long the OSS support lasts.
+Is this project on a current Spring Boot version? Compare the project's installed version and latest patch with the latest stable Spring Boot release. Give the OSS support end date for each of those two release generations on its own line, next to the generation it belongs to.

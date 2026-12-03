@@ -25,7 +25,7 @@ Patch releases contain bug and security fixes and are designed to be drop-in. Ch
 <parent>
     <groupId>org.springframework.boot</groupId>
     <artifactId>spring-boot-starter-parent</artifactId>
-    <version>3.5.0</version>
+    <version>4.0.0</version>
     <relativePath/>
 </parent>
 ```
@@ -35,7 +35,7 @@ Patch releases contain bug and security fixes and are designed to be drop-in. Ch
 <parent>
     <groupId>org.springframework.boot</groupId>
     <artifactId>spring-boot-starter-parent</artifactId>
-    <version>3.5.9</version> <!-- use the latest 3.5.x patch available in your repositories -->
+    <version>4.0.10</version> <!-- use the latest 4.0.x patch available in your repositories -->
     <relativePath/>
 </parent>
 ```
@@ -44,7 +44,7 @@ Patch releases contain bug and security fixes and are designed to be drop-in. Ch
 ```groovy
 plugins {
     id 'java'
-    id 'org.springframework.boot' version '3.5.0'
+    id 'org.springframework.boot' version '4.0.0'
     id 'io.spring.dependency-management' version '1.1.7'
 }
 ```
@@ -53,7 +53,7 @@ plugins {
 ```groovy
 plugins {
     id 'java'
-    id 'org.springframework.boot' version '3.5.9' // use the latest 3.5.x patch
+    id 'org.springframework.boot' version '4.0.10' // use the latest 4.0.x patch
     id 'io.spring.dependency-management' version '1.1.7'
 }
 ```
@@ -78,7 +78,7 @@ When the message says OSS support for your generation ends soon or has ended, up
 <parent>
     <groupId>org.springframework.boot</groupId>
     <artifactId>spring-boot-starter-parent</artifactId>
-    <version>3.5.9</version> <!-- a generation whose OSS support has not ended; verify on spring.io -->
+    <version>4.2.0</version> <!-- a generation whose OSS support has not ended; verify on spring.io -->
     <relativePath/>
 </parent>
 
@@ -102,12 +102,12 @@ Each Spring Cloud release train supports specific Spring Boot generations (for e
 <parent>
     <groupId>org.springframework.boot</groupId>
     <artifactId>spring-boot-starter-parent</artifactId>
-    <version>3.5.9</version>
+    <version>4.2.0</version>
     <relativePath/>
 </parent>
 
 <properties>
-    <spring-cloud.version>2024.0.1</spring-cloud.version>
+    <spring-cloud.version>2025.1.5</spring-cloud.version>
 </properties>
 
 <dependencyManagement>
@@ -128,13 +128,13 @@ Each Spring Cloud release train supports specific Spring Boot generations (for e
 <parent>
     <groupId>org.springframework.boot</groupId>
     <artifactId>spring-boot-starter-parent</artifactId>
-    <version>3.5.9</version>
+    <version>4.2.0</version>
     <relativePath/>
 </parent>
 
 <properties>
-    <!-- 2025.0.x is the release train for Spring Boot 3.5.x; use its latest service release -->
-    <spring-cloud.version>2025.0.1</spring-cloud.version>
+    <!-- 2026.0.x is the release train for Spring Boot 4.2.x; use its latest service release -->
+    <spring-cloud.version>2026.0.0</spring-cloud.version>
 </properties>
 
 <dependencyManagement>

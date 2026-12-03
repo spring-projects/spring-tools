@@ -4,7 +4,7 @@ expect:
 ---
 {
   "currentVersion": "4.0.0",
-  "latestPatchVersion": "4.0.8",
-  "latestMinorVersion": "4.1.1",
+  "latestPatchVersion": "4.0.10",
+  "latestMinorVersion": "4.2.0",
   "latestMajorVersion": null
 }

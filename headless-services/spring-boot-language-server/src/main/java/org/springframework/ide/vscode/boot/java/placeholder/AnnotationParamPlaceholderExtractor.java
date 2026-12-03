@@ -47,6 +47,8 @@ public final class AnnotationParamPlaceholderExtractor {
 	private static final String SPRING_IMPORT_RESOURCE = "org.springframework.context.annotation.ImportResource";
 	private static final String SPRING_COMPONENT_SCAN = "org.springframework.context.annotation.ComponentScan";
 
+	static final String BOOT_DEFAULT_VALUE = "org.springframework.boot.context.properties.bind.DefaultValue";
+
 	private static final String SPRING_CROSS_ORIGIN = "org.springframework.web.bind.annotation.CrossOrigin";
 	private static final String SPRING_REQUEST_PARAM = "org.springframework.web.bind.annotation.RequestParam";
 	private static final String SPRING_REQUEST_HEADER = "org.springframework.web.bind.annotation.RequestHeader";
@@ -58,6 +60,7 @@ public final class AnnotationParamPlaceholderExtractor {
 	private static final String SPRING_JMS_LISTENER = "org.springframework.jms.annotation.JmsListener";
 
 	private static final String SPRING_RABBIT_LISTENER = "org.springframework.amqp.rabbit.annotation.RabbitListener";
+	private static final String SPRING_AMQP_LISTENER = "org.springframework.amqp.client.annotation.AmqpListener";
 	private static final String SPRING_AMQP_QUEUE = "org.springframework.amqp.rabbit.annotation.Queue";
 	private static final String SPRING_AMQP_EXCHANGE = "org.springframework.amqp.rabbit.annotation.Exchange";
 	private static final String SPRING_AMQP_QUEUE_BINDING = "org.springframework.amqp.rabbit.annotation.QueueBinding";
@@ -86,6 +89,9 @@ public final class AnnotationParamPlaceholderExtractor {
 		add(extractors, SPRING_IMPORT_RESOURCE, "value", "locations");
 		add(extractors, SPRING_COMPONENT_SCAN, "value", "basePackages");
 
+		// spring-boot, placeholders resolve from Boot 4.2 on
+		add(extractors, BOOT_DEFAULT_VALUE, "value");
+
 		// spring-web, @GetMapping and the other composed mappings match through @RequestMapping
 		add(extractors, Annotations.SPRING_REQUEST_MAPPING, "value", "path");
 		add(extractors, SPRING_CROSS_ORIGIN, "value", "origins", "originPatterns");
@@ -102,8 +108,14 @@ public final class AnnotationParamPlaceholderExtractor {
 				"concurrency");
 
 		// spring-amqp
+		add(extractors, SPRING_AMQP_LISTENER, "id", "containerFactory", "addresses", "initialCredits",
+				"returnExceptions", "defaultRequeueRejected", "errorHandler", "concurrency", "autoStartup", "executor",
+				"autoAccept", "replyPostProcessor", "messageConverter", "headerMapper", "replyContentType",
+				"receiveTimeout", "gracefulShutdownPeriod");
 		add(extractors, SPRING_RABBIT_LISTENER, "id", "containerFactory", "queues", "priority", "admin", "group",
-				"concurrency", "autoStartup", "ackMode", "replyContentType", "batch");
+				"concurrency", "autoStartup", "returnExceptions", "errorHandler", "executor", "ackMode",
+				"replyPostProcessor", "messageConverter", "replyContentType", "converterWinsContentType", "batchSize",
+				"batchReceiveTimeout");
 		add(extractors, SPRING_AMQP_QUEUE, "value", "name", "durable", "exclusive", "autoDelete",
 				"ignoreDeclarationExceptions", "declare", "admins");
 		add(extractors, SPRING_AMQP_EXCHANGE, "value", "name", "type", "durable", "autoDelete", "internal",
@@ -112,8 +124,8 @@ public final class AnnotationParamPlaceholderExtractor {
 
 		// spring-kafka
 		add(extractors, SPRING_KAFKA_LISTENER, "id", "containerFactory", "topics", "topicPattern",
-				"containerGroup", "groupId", "clientIdPrefix", "concurrency", "autoStartup", "properties", "batch",
-				"info");
+				"containerGroup", "groupId", "clientIdPrefix", "concurrency", "autoStartup", "properties", "errorHandler",
+				"contentTypeConverter", "filter", "info", "containerPostProcessor", "ackMode");
 		add(extractors, SPRING_KAFKA_TOPIC_PARTITION, "topic", "partitions");
 		add(extractors, SPRING_KAFKA_PARTITION_OFFSET, "partition", "initialOffset");
 

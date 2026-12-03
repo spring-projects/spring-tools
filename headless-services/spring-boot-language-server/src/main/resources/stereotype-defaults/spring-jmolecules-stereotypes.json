@@ -206,6 +206,7 @@
 			"assignments" : [
 				"@org.springframework.kafka.annotation.KafkaListener",
 				"@org.springframework.amqp.rabbit.annotation.RabbitListener",
+				"@org.springframework.amqp.client.annotation.AmqpListener",
 				"@org.springframework.messaging.handler.annotation.MessageMapping",
 				"org.springframework.messaging.MessageHandler"
 			],

@@ -455,6 +455,32 @@ public class RequestMappingIndexerTest {
     }
 
     @Test
+    void testQueryRequestMappingSymbol() throws Exception {
+        Path source = directory.toPath().resolve("src/main/java/org/test/QueryMappingClass.java");
+        String docUri = source.toUri().toASCIIString();
+        Files.writeString(source, """
+                package org.test;
+
+                import org.springframework.stereotype.Controller;
+                import org.springframework.web.bind.annotation.RequestMapping;
+                import org.springframework.web.bind.annotation.RequestMethod;
+
+                @Controller
+                class QueryMappingClass {
+                    @RequestMapping(path = "/query", method = RequestMethod.QUERY)
+                    void query() {}
+                }
+                """);
+        try {
+            indexer.createDocument(docUri).get(5, TimeUnit.SECONDS);
+            assertSymbol(docUri, "@/query -- QUERY", "@RequestMapping(path = \"/query\", method = RequestMethod.QUERY)");
+        } finally {
+            Files.deleteIfExists(source);
+            indexer.deleteDocument(docUri).get(5, TimeUnit.SECONDS);
+        }
+    }
+
+    @Test
     void testMultiRequestMethodMappingSymbol() throws Exception {
         String docUri = directory.toPath().resolve("src/main/java/org/test/RequestMethodClass.java").toUri().toString();
         List<? extends WorkspaceSymbol> symbols =  getSymbols(docUri);

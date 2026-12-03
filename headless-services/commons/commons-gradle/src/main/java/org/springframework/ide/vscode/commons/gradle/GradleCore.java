@@ -18,8 +18,6 @@ import org.gradle.tooling.GradleConnectionException;
 import org.gradle.tooling.GradleConnector;
 import org.gradle.tooling.ProjectConnection;
 import org.gradle.tooling.internal.consumer.DefaultGradleConnector;
-import org.gradle.tooling.model.build.BuildEnvironment;
-import org.gradle.tooling.model.eclipse.EclipseProject;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ide.vscode.commons.util.Assert;
@@ -37,11 +35,6 @@ public class GradleCore {
 	@FunctionalInterface
 	public interface GradleConfiguration {
 		void configure(GradleConnector connector);
-	}
-	
-	public interface GradleCoreProject {
-		EclipseProject getProject();
-		BuildEnvironment getBuildEnvironment();
 	}
 	
 	public static final String GRADLE_BUILD_FILE = "build.gradle";

@@ -23,6 +23,8 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 import org.assertj.core.util.Files;
 import org.junit.jupiter.api.BeforeEach;
@@ -74,14 +76,21 @@ public class GradleProjectTest {
     void testEclipseGradleProject() throws Exception {
         GradleJavaProject project = getGradleProject("empty-gradle-project");
         List<File> nonSystemClasspathEntries = IClasspathUtil.getBinaryRoots(project.getClasspath(), (cpe) -> !cpe.isSystem());
-        assertEquals(69, nonSystemClasspathEntries.size());
+        assertEquals(74, nonSystemClasspathEntries.size());
     }
 
     @Test
     void outputFolder() throws Exception {
         GradleJavaProject project = getGradleProject("test-app-1");
-        String of = getOutputFolder(project).toString();
-        assertTrue(of.endsWith("/bin") || of.endsWith("/bin/main"));
+        assertTrue(getOutputFolder(project).endsWith(Paths.get("build", "classes", "java", "main")));
+    }
+
+    @Test
+    void javaVersion() throws Exception {
+        GradleJavaProject project = getGradleProject("test-app-3-non-java-files");
+        // sourceCompatibility = 17 in the build script, regardless of the JDK Gradle runs on
+        assertEquals("17", project.getClasspath().getJre().version());
+        assertTrue(java.nio.file.Files.exists(Paths.get(project.getClasspath().getJre().installationPath()).resolve("bin")));
     }
 
     @Test
@@ -89,6 +98,36 @@ public class GradleProjectTest {
         GradleJavaProject project = getGradleProject("test-app-1");
         List<String> resources = IClasspathUtil.getClasspathResources(project.getClasspath());
         assertArrayEquals(new String[]{"test-resource-1.txt"}, resources.toArray(new String[resources.size()]));
+    }
+
+    /**
+     * https://github.com/spring-projects/spring-tools/issues/2118
+     * A Java source folder must remain a Java source folder even if it contains non-Java files
+     * (notes.txt, IDE metadata such as .project and .settings/)
+     */
+    @Test
+    void javaSourceFolderWithNonJavaFiles() throws Exception {
+        GradleJavaProject project = getGradleProject("test-app-3-non-java-files");
+        Path projectDir = Paths.get(GradleProjectTest.class.getResource("/test-app-3-non-java-files").toURI());
+
+        List<File> javaSourceFolders = IClasspathUtil.getProjectJavaSourceFoldersWithoutTests(project.getClasspath()).toList();
+        assertEquals(List.of(projectDir.resolve("src/main/java").toFile()), javaSourceFolders);
+
+        // test sources are Java sources, but test ones
+        assertEquals(List.of(projectDir.resolve("src/test/java").toFile()),
+                IClasspathUtil.getProjectTestJavaSources(project.getClasspath()).toList());
+
+        // resources folder is a source folder, but not a Java one
+        assertTrue(IClasspathUtil.getSourceFolders(project.getClasspath())
+                .anyMatch(f -> f.equals(projectDir.resolve("src/main/resources").toFile())));
+
+        // Gradle's conventional output locations
+        assertEquals(projectDir.resolve("build/classes/java/main"), getOutputFolder(project));
+        assertEquals(Set.of(
+                projectDir.resolve("build/classes/java/main").toFile(),
+                projectDir.resolve("build/classes/java/test").toFile(),
+                projectDir.resolve("build/resources/main").toFile()),
+                IClasspathUtil.getOutputFolders(project.getClasspath()).collect(Collectors.toSet()));
     }
 
     @Test
@@ -122,7 +161,7 @@ public class GradleProjectTest {
             assertNotNull(cachedProject);
 
             List<File> nonSystemClasspathEntries = IClasspathUtil.getBinaryRoots(cachedProject.getClasspath(), (cpe) -> !cpe.isSystem());
-            assertEquals(69, nonSystemClasspathEntries.size());
+            assertEquals(74, nonSystemClasspathEntries.size());
 
             fileObserver.notifyFileChanged(gradleFile.toURI().toASCIIString());
             assertNull(projectChanged[0]);
@@ -132,7 +171,7 @@ public class GradleProjectTest {
             assertNotNull(projectChanged[0]);
             assertEquals(cachedProject, projectChanged[0]);
             nonSystemClasspathEntries = IClasspathUtil.getBinaryRoots(cachedProject.getClasspath(), (cpe) -> !cpe.isSystem());
-            assertEquals(70, nonSystemClasspathEntries.size());
+            assertEquals(75, nonSystemClasspathEntries.size());
 
 
             fileObserver.notifyFileDeleted(gradleFile.toURI().toASCIIString());

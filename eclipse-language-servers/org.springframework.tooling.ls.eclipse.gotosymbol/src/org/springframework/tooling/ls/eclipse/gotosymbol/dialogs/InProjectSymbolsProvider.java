@@ -1,5 +1,5 @@
 /*******************************************************************************
- * Copyright (c) 2019, 2023 Pivotal, Inc.
+ * Copyright (c) 2019, 2026 Pivotal, Inc.
  * All rights reserved. This program and the accompanying materials
  * are made available under the terms of the Eclipse Public License v1.0
  * which accompanies this distribution, and is available at
@@ -85,8 +85,7 @@ public class InProjectSymbolsProvider implements SymbolsProvider {
 
 //			dumpBeansModel(project.getName()); // for debug purposes
 			
-			String projectLocationPrefix = LSPEclipseUtils.toUri(project).toASCIIString();
-			query = "locationPrefix:" + projectLocationPrefix + "?" + query;
+			query = "projectName:" + project.getName() + "?" + query;
 			
 			WorkspaceSymbolParams params = new WorkspaceSymbolParams(query);
 			

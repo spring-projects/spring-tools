@@ -23,6 +23,8 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 import org.assertj.core.util.Files;
 import org.junit.jupiter.api.BeforeEach;
@@ -80,8 +82,15 @@ public class GradleProjectTest {
     @Test
     void outputFolder() throws Exception {
         GradleJavaProject project = getGradleProject("test-app-1");
-        String of = getOutputFolder(project).toString();
-        assertTrue(of.endsWith("/bin") || of.endsWith("/bin/main"));
+        assertTrue(getOutputFolder(project).toString().endsWith("/build/classes/java/main"));
+    }
+
+    @Test
+    void javaVersion() throws Exception {
+        GradleJavaProject project = getGradleProject("test-app-3-non-java-files");
+        // sourceCompatibility = 17 in the build script, regardless of the JDK Gradle runs on
+        assertEquals("17", project.getClasspath().getJre().version());
+        assertTrue(java.nio.file.Files.exists(Paths.get(project.getClasspath().getJre().installationPath()).resolve("bin")));
     }
 
     @Test
@@ -112,8 +121,13 @@ public class GradleProjectTest {
         assertTrue(IClasspathUtil.getSourceFolders(project.getClasspath())
                 .anyMatch(f -> f.equals(projectDir.resolve("src/main/resources").toFile())));
 
-        String of = getOutputFolder(project).toString();
-        assertTrue(of.endsWith("/bin") || of.endsWith("/bin/main"));
+        // Gradle's conventional output locations
+        assertEquals(projectDir.resolve("build/classes/java/main"), getOutputFolder(project));
+        assertEquals(Set.of(
+                projectDir.resolve("build/classes/java/main").toFile(),
+                projectDir.resolve("build/classes/java/test").toFile(),
+                projectDir.resolve("build/resources/main").toFile()),
+                IClasspathUtil.getOutputFolders(project.getClasspath()).collect(Collectors.toSet()));
     }
 
     @Test

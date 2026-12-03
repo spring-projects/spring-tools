@@ -27,10 +27,12 @@ import org.gradle.tooling.model.DomainObjectSet;
 import org.gradle.tooling.model.UnsupportedMethodException;
 import org.gradle.tooling.model.idea.IdeaContentRoot;
 import org.gradle.tooling.model.idea.IdeaDependency;
+import org.gradle.tooling.model.idea.IdeaJavaLanguageSettings;
 import org.gradle.tooling.model.idea.IdeaModule;
 import org.gradle.tooling.model.idea.IdeaProject;
 import org.gradle.tooling.model.idea.IdeaSingleEntryLibraryDependency;
 import org.gradle.tooling.model.idea.IdeaSourceDirectory;
+import org.gradle.tooling.model.java.InstalledJdk;
 import org.springframework.ide.vscode.commons.java.IClasspath;
 import org.springframework.ide.vscode.commons.java.JavaUtils;
 import org.springframework.ide.vscode.commons.protocol.java.Classpath;
@@ -52,10 +54,9 @@ public class GradleProjectClasspath implements IClasspath {
 	private static final String JAVA_RUNTIME_VERSION = "java.runtime.version";
 	private static final String JAVA_BOOT_CLASS_PATH = "sun.boot.class.path";
 
-	// Output folders as the Eclipse model used to report them. IDEA model doesn't provide output folders by default.
-	private static final String MAIN_OUTPUT_FOLDER = "bin/main";
-	private static final String TEST_OUTPUT_FOLDER = "bin/test";
+	private static final Set<String> COMPILED_LANGUAGES = Set.of("java", "groovy", "kotlin", "scala");
 
+	private IdeaProject ideaProject;
 	private IdeaModule project;
 	private File projectDir;
 	private BuildEnvironment buildEnvironment;
@@ -63,7 +64,8 @@ public class GradleProjectClasspath implements IClasspath {
 	public GradleProjectClasspath(GradleCore gradle, File projectDir) throws GradleException {
 		super();
 		this.projectDir = projectDir;
-		this.project = findModule(gradle.getModel(projectDir, IdeaProject.class), projectDir);
+		this.ideaProject = gradle.getModel(projectDir, IdeaProject.class);
+		this.project = findModule(ideaProject, projectDir);
 		this.buildEnvironment = gradle.getModel(projectDir, BuildEnvironment.class);
 	}
 
@@ -75,7 +77,7 @@ public class GradleProjectClasspath implements IClasspath {
 			Builder<CPE> entries = ImmutableList.builder();
 			getJreLibs().forEach(path -> {
 				CPE cpe = CPE.binary(path.toString());
-				String javaVersion = JavaUtils.getJavaRuntimeMinorVersion(getJavaRuntimeVersion());
+				String javaVersion = JavaUtils.getJavaRuntimeMinorVersion(getJdkVersion());
 				if (javaVersion == null) {
 					javaVersion = "8";
 				}
@@ -116,12 +118,40 @@ public class GradleProjectClasspath implements IClasspath {
 			if (dir == null || !dir.isDirectory()) {
 				continue;
 			}
-			CPE cpe = CPE.source(dir.getAbsoluteFile(), new File(projectDir, test ? TEST_OUTPUT_FOLDER : MAIN_OUTPUT_FOLDER));
+			CPE cpe = CPE.source(dir.getAbsoluteFile(), outputFolder(dir, javaContent, test));
 			cpe.setOwn(true);
 			cpe.setTest(test);
 			cpe.setJavaContent(javaContent);
 			entries.add(cpe);
 		}
+	}
+
+	/**
+	 * Gradle's conventional output locations: <code>build/classes/&lt;language&gt;/&lt;sourceSet&gt;</code>
+	 * for compiled sources and <code>build/resources/&lt;sourceSet&gt;</code> for resources. The Tooling API
+	 * doesn't provide actual output locations for JVM projects.
+	 */
+	private File outputFolder(File sourceDir, boolean javaContent, boolean test) {
+		File buildDir = buildDirectory();
+		String sourceSet = test ? "test" : "main";
+		if (javaContent) {
+			String language = sourceDir.getName().toLowerCase();
+			return new File(buildDir, "classes/" + (COMPILED_LANGUAGES.contains(language) ? language : "java") + "/" + sourceSet);
+		} else {
+			return new File(buildDir, "resources/" + sourceSet);
+		}
+	}
+
+	private File buildDirectory() {
+		try {
+			File buildDir = project.getGradleProject().getBuildDirectory();
+			if (buildDir != null) {
+				return buildDir;
+			}
+		} catch (UnsupportedMethodException e) {
+			// fall through to the default
+		}
+		return new File(projectDir, "build");
 	}
 
 	private static Collection<? extends IdeaSourceDirectory> resourceDirectories(IdeaContentRoot root, boolean test) {
@@ -167,10 +197,7 @@ public class GradleProjectClasspath implements IClasspath {
 	
 	@Override
 	public Jre getJre() {
-		if (buildEnvironment == null) {
-			throw new IllegalArgumentException("No Gradle build available");
-		}
-		return new Jre(getJavaRuntimeVersion(), buildEnvironment.getJava().getJavaHome().toPath().toString());
+		return new Jre(getJavaRuntimeVersion(), getJavaHome().map(Path::toString).orElse(null));
 	}
 
 	public String getGradleVersion()  throws GradleException {
@@ -189,11 +216,51 @@ public class GradleProjectClasspath implements IClasspath {
 		}
 	}
 
+	private IdeaJavaLanguageSettings javaLanguageSettings() {
+		try {
+			return ideaProject == null ? null : ideaProject.getJavaLanguageSettings();
+		} catch (UnsupportedMethodException e) {
+			return null;
+		}
+	}
+
+	private InstalledJdk jdk() {
+		IdeaJavaLanguageSettings settings = javaLanguageSettings();
+		if (settings != null) {
+			try {
+				return settings.getJdk();
+			} catch (UnsupportedMethodException e) {
+				// ignore
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * Version of the JDK that the {@link #getJavaHome()} belongs to
+	 */
+	private String getJdkVersion() {
+		InstalledJdk jdk = jdk();
+		return jdk != null && jdk.getJavaVersion() != null ? jdk.getJavaVersion().toString() : System.getProperty(JAVA_RUNTIME_VERSION);
+	}
+
+	/**
+	 * Java version of the project, i.e. its language level (which accounts for source compatibility and
+	 * toolchains settings). Falls back to the version of the JDK running the build.
+	 */
 	public String getJavaRuntimeVersion() {
-		return System.getProperty(JAVA_RUNTIME_VERSION);
+		IdeaJavaLanguageSettings settings = javaLanguageSettings();
+		if (settings != null && settings.getLanguageLevel() != null) {
+			return settings.getLanguageLevel().toString();
+		}
+		return getJdkVersion();
 	}
 
 	public Optional<Path> getJavaHome() {
+		InstalledJdk jdk = jdk();
+		if (jdk != null && jdk.getJavaHome() != null) {
+			return Optional.of(jdk.getJavaHome().toPath());
+		}
 		if (buildEnvironment == null) {
 			return Optional.of(Paths.get(System.getProperty(JAVA_HOME)));
 		} else {
@@ -202,7 +269,7 @@ public class GradleProjectClasspath implements IClasspath {
 	}
 	
 	private Stream<Path> getJreLibs() {
-		return JavaUtils.jreLibs(() -> JavaUtils.getJavaRuntimeMinorVersion(getJavaRuntimeVersion()), this::getJavaHome, () -> System.getProperty(JAVA_BOOT_CLASS_PATH));
+		return JavaUtils.jreLibs(() -> JavaUtils.getJavaRuntimeMinorVersion(getJdkVersion()), this::getJavaHome, () -> System.getProperty(JAVA_BOOT_CLASS_PATH));
 	}
 
 	@Override

@@ -82,7 +82,7 @@ public class GradleProjectTest {
     @Test
     void outputFolder() throws Exception {
         GradleJavaProject project = getGradleProject("test-app-1");
-        assertTrue(getOutputFolder(project).toString().endsWith("/build/classes/java/main"));
+        assertTrue(getOutputFolder(project).endsWith(Paths.get("build", "classes", "java", "main")));
     }
 
     @Test

@@ -4,32 +4,35 @@ on:
   workflow_dispatch:
     inputs:
       release:
-        description: Github release marker, i.e. 4.20.1.RELEASE
+        description: Github milestone title, i.e. 5.4.0.RELEASE
         required: true
         type: string
+
+permissions:
+  contents: read
+  issues: read
 
 jobs:
   changelog:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout wiki code
+      - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # 7.0.1
         with:
-          repository: ${{github.repository}}.wiki
-      - name: Set up JDK 17
-        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # 6.3.0
+          sparse-checkout: .github/scripts
+      - name: Generate changelog draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE: ${{ inputs.release }}
+        run: |
+          ./.github/scripts/generate-wiki-changelog.sh "$RELEASE" | tee generated-changelog.md
+          {
+            echo '```markdown'
+            cat generated-changelog.md
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload changelog draft
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # 7.0.2
         with:
-          java-version: '17'
-          distribution: 'temurin'
-      - name: Download Changelog Generator
-        run: |
-          wget https://github.com/spring-io/github-changelog-generator/releases/download/v0.0.12/github-changelog-generator.jar
-      - name: Push to wiki
-        run: |
-          changelog_filename=generated-changelog.md
-          java -jar github-changelog-generator.jar --changelog.repository=spring-projects/spring-tools ${{ inputs.release }} ./${changelog_filename}
-          cat $changelog_filename | cat - Changelog.md > new_Changelog.md
-          mv new_Changelog.md Changelog.md
-          cat Changelog.md
-          
-          
+          name: changelog-draft
+          path: generated-changelog.md

@@ -13,7 +13,10 @@
 #   5. Spring Boot : everything else (no or multiple "for:" labels)
 #
 # The wiki block ends with a contributors section: authors of pull requests in the milestone who are
-# neither org members/collaborators nor bots.
+# neither org members/collaborators, committers (push access) nor bots.
+#
+# If an Eclipse simultaneous release is scheduled within 5 days of the release date, the wiki block also
+# gets the "updates to the Spring Tools for Eclipse distribution" section.
 #
 # After the wiki list the draft also contains the entries for the CHANGELOG.md of the VSCode extensions
 # (prefix is just the extension's component name, as in vscode-extensions/*/CHANGELOG.md):
@@ -80,15 +83,50 @@ render() {
     '
 }
 
-# external authors (no org member/owner/collaborator, no bot) of pull requests in the milestone
+# external authors of pull requests in the milestone: no org member/owner/collaborator, no bot and
+# nobody with push access to the repository (committers are not listed as contributors),
+# sorted by number of pull requests in the milestone (most first), then alphabetically
 contributors() {
-    [ -n "$MILESTONE_NUMBER" ] || return 0
-    gh api "repos/$REPO/issues?milestone=$MILESTONE_NUMBER&state=all&per_page=100" --paginate \
-        -q '.[] | select(.pull_request != null)
-            | select(.author_association | IN("OWNER", "MEMBER", "COLLABORATOR") | not)
-            | select(.user.type != "Bot" and (.user.login | endswith("[bot]") | not))
-            | .user.login' \
-    | sort -fu | sed 's|.*|- [@&](https://github.com/&)|'
+    if [ -z "$MILESTONE_NUMBER" ]; then
+        echo "contributors: milestone '$MILESTONE' not found" >&2
+        return 0
+    fi
+    local committers
+    if ! committers=$(gh api "repos/$REPO/collaborators?per_page=100" --paginate \
+            -q '.[] | select(.permissions.push == true) | .login' | jq -R . | jq -s 'map(ascii_downcase)') \
+            || [ "$committers" = "[]" ]; then
+        echo "contributors: WARNING could not determine committers of $REPO, they are NOT excluded" >&2
+        committers="[]"
+    fi
+    local prs
+    prs=$(gh api "repos/$REPO/issues?milestone=$MILESTONE_NUMBER&state=all&per_page=100" --paginate \
+        -q '.[] | select(.pull_request != null) | {login: .user.login, association: .author_association, type: .user.type}' \
+        | jq -s '.')
+    echo "contributors: $(echo "$prs" | jq length) pull requests, $(echo "$committers" | jq length) committers excluded" >&2
+    echo "$prs" | jq -r --argjson committers "$committers" '
+        map(select(.association | IN("OWNER", "MEMBER", "COLLABORATOR") | not)
+            | select(.type != "Bot" and (.login | endswith("[bot]") | not))
+            | select(.login | ascii_downcase | IN($committers[]) | not))
+        | group_by(.login | ascii_downcase)
+        | map({login: .[0].login, count: length})
+        | sort_by([-.count, (.login | ascii_downcase)])
+        | .[].login' \
+    | sed 's|.*|- [@&](https://github.com/&)|'
+}
+
+# Eclipse simultaneous releases (e.g. "2026-09") happen on the second Wednesday of March, June, September
+# and December. Prints the release name if one falls within 5 days of the given date (YYYY-MM-DD).
+eclipse_release() {
+    jq -nr --arg date "$1" '
+        def secondWednesday($y; $m):
+            ("\($y)-\($m)-01T00:00:00Z" | fromdate) as $first
+            | $first + ((((3 - ($first | strftime("%w") | tonumber)) + 7) % 7) + 7) * 86400;
+        ($date + "T00:00:00Z" | fromdate) as $target
+        | ($date[0:4] | tonumber) as $year
+        | [ range($year - 1; $year + 2) as $y | ("03", "06", "09", "12") as $m
+            | {name: "\($y)-\($m)", at: secondWednesday($y; $m)}
+            | select((.at - $target) | fabs <= 5 * 86400) ]
+        | first | .name // empty'
 }
 
 header() {
@@ -101,6 +139,13 @@ echo "#### important highlights"
 echo
 echo "* TODO"
 echo
+ECLIPSE_RELEASE=$(eclipse_release "$RELEASE_DATE")
+if [ -n "$ECLIPSE_RELEASE" ]; then
+    echo "#### updates to the Spring Tools for Eclipse distribution"
+    echo
+    echo "* updated to the latest Eclipse $ECLIPSE_RELEASE release ([new and noteworthy](https://eclipseide.org/release/noteworthy/))"
+    echo
+fi
 echo "#### all fixes and improvements in detail"
 echo
 render wiki

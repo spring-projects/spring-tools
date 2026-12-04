@@ -31,14 +31,21 @@ jobs:
           RELEASE: ${{ inputs.release }}
           LS_VERSION: ${{ inputs.ls-version }}
         run: |
-          ./.github/scripts/generate-wiki-changelog.sh "$RELEASE" "$LS_VERSION" | tee generated-changelog.md
-          {
-            echo '```markdown'
-            cat generated-changelog.md
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
+          ./.github/scripts/generate-wiki-changelog.sh "$RELEASE" "$LS_VERSION" changelog
+          # one separate markdown blob per target in the job summary, to copy/paste each on its own
+          for f in wiki vscode-spring-boot vscode-concourse vscode-manifest-yaml vscode-bosh; do
+            if [ "$f" = wiki ]; then target="Wiki: Changelog"; else target="vscode-extensions/$f/CHANGELOG.md"; fi
+            {
+              echo "### $target"
+              echo
+              echo '```markdown'
+              cat "changelog/$f.md"
+              echo '```'
+              echo
+            } | tee -a "$GITHUB_STEP_SUMMARY"
+          done
       - name: Upload changelog draft
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # 7.0.2
         with:
           name: changelog-draft
-          path: generated-changelog.md
+          path: changelog

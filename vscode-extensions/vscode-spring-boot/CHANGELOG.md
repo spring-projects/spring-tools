@@ -1,7 +1,14 @@
-## 2.5.0 PRE-RELEASE
+## 2026-12-09 (5.5.0 RELEASE, incl. language servers version 2.5.0)
+
+#### important highlights
+
+* _(Spring Boot)_ **Logical Structure View:** The structure view now tracks changes against a git baseline with a diff view, can include elements from project dependencies (also for Modulith projects), shows the number of included dependencies, and offers preferences to show/hide non-Spring projects and to control package nodes and root packages
+* _(Spring Boot)_ **New Validations:** Warnings for unresolved `${...}` placeholders in `application.properties`, `application.yml` and annotation attributes, validation for `@ModelAttribute`, a preference to pick the SQL dialect used to validate native `@Query` statements, and support for Hibernate 7 set-returning functions
+* _(Spring Boot)_ **Stability & Performance:** Faster loading of property metadata, no more hanging IDE after saving files in large multi-root workspaces, no more out-of-memory issues in the structure view git baseline tracking when many projects share one git repository, and live data shown again for Boot apps launched via VSCode
 
 #### all fixes and improvements in detail
 
+* _(Spring Boot)_ File save on large multiroot workspaces hangs the IDE [#2114](https://github.com/spring-projects/spring-tools/issues/2114)
 * _(Spring Boot)_ [structure view] disabled auto-build causes issues, needs better error handling [#2108](https://github.com/spring-projects/spring-tools/issues/2108)
 * _(Spring Boot)_ [structure view] remove waiting for the index as much as possible [#2098](https://github.com/spring-projects/spring-tools/issues/2098)
 * _(Spring Boot)_ small performance improvements around loading property metadata [#2097](https://github.com/spring-projects/spring-tools/issues/2097)
@@ -32,16 +39,10 @@
 * _(Spring Boot)_ [structure view] showing diff viewer for new files causes error [#1990](https://github.com/spring-projects/spring-tools/issues/1990)
 * _(Spring Boot)_ [structure view] make name of stored baseline snapshots file more specific [#1989](https://github.com/spring-projects/spring-tools/issues/1989)
 * _(Spring Boot)_ [structure view] new diff feature shows changed nodes for new projects when there is nothing new [#1987](https://github.com/spring-projects/spring-tools/issues/1987)
-* _(Spring Boot)_ Can't jump to the code via the URL [#1985](https://github.com/spring-projects/spring-tools/issues/1985)
 * _(Spring Boot)_ reduce logging for document changes [#1982](https://github.com/spring-projects/spring-tools/issues/1982)
 * _(Spring Boot)_ Allow overriding the SQL dialect used to validate native @Query statements [#1975](https://github.com/spring-projects/spring-tools/issues/1975)
 * _(Spring Boot)_ visualize changes in the logical structure view [#1974](https://github.com/spring-projects/spring-tools/issues/1974)
-* _(Spring Boot)_ REST API version is in the live URL [#1832](https://github.com/spring-projects/spring-tools/issues/1832)
-* _(Spring Boot)_ It does not run a spring boot kotlin project, it does not even recorgnised the kotlin items [#1616](https://github.com/spring-projects/spring-tools/issues/1616)
 * _(Spring Boot)_ use new actuator mapping data for WebMvc.fn  router functions for live hovers [#1576](https://github.com/spring-projects/spring-tools/issues/1576)
-* _(Spring Boot)_ Support CRON expression value in Spring Boot property files (`application.properties` and `application.yml`) [#1329](https://github.com/spring-projects/spring-tools/issues/1329)
-* _(Spring Boot)_ add support for `@ConditionalOnClass` annotation attributes [#1308](https://github.com/spring-projects/spring-tools/issues/1308)
-* _(Spring Boot)_ SQL syntax validation [#1273](https://github.com/spring-projects/spring-tools/issues/1273)
 
 ## 2026-09-09 (language servers version 2.4.1)
 

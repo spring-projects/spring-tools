@@ -5,6 +5,9 @@
 #
 #   * _(Spring Boot - VSCode)_ some issue title [#1234](https://github.com/.../issues/1234)
 #
+# Issues closed as "not planned" or as "duplicate" are left out, as are issues with labels like
+# "type: endgame" or "status: duplicate".
+#
 # Prefix rules (first match wins):
 #   1. Concourse   : label "theme: concourse-support" or title starting with "[Concourse]"
 #   2. CF Manifest : label "theme: manifest-yaml-support" or title starting with "[Manifest]"/"[CF Manifest]"
@@ -25,30 +28,42 @@
 #   vscode-manifest-yaml : CF Manifest issues (not Eclipse-only)
 #   vscode-bosh          : BOSH issues (not Eclipse-only)
 #
-# Usage: generate-wiki-changelog.sh <milestone-title, e.g. 5.4.0.RELEASE> <language servers version, e.g. 2.4.0>
+# Usage: generate-wiki-changelog.sh <milestone-title, e.g. 5.4.0.RELEASE> <language servers version, e.g. 2.4.0> [output-dir]
+#
+# Without output-dir everything is printed to stdout, the extension blocks introduced by
+# "# ===== vscode-extensions/<name>/CHANGELOG.md =====" divider lines. With output-dir one file per block is
+# written instead: wiki.md, vscode-spring-boot.md, vscode-concourse.md, vscode-manifest-yaml.md, vscode-bosh.md
 # Requires: gh (authenticated via GH_TOKEN), jq
 
 set -e
 
 if [ -z "$1" ] || [ -z "$2" ]; then
-    echo "Usage: $0 <milestone-title> <language-servers-version>"
+    echo "Usage: $0 <milestone-title> <language-servers-version> [output-dir]"
     exit 1
 fi
 
 MILESTONE="$1"
 LS_VERSION="$2"
+OUT_DIR="$3"
 REPO="${REPO:-spring-projects/spring-tools}"
 
+MILESTONE_JSON=$(gh api "repos/$REPO/milestones?state=all&per_page=100" --paginate \
+    -q ".[] | select(.title == \"$MILESTONE\")" | head -n 1)
+if [ -z "$MILESTONE_JSON" ]; then
+    echo "ERROR: milestone '$MILESTONE' not found in $REPO" >&2
+    exit 1
+fi
+MILESTONE_NUMBER=$(echo "$MILESTONE_JSON" | jq -r .number)
+if [ "$(echo "$MILESTONE_JSON" | jq -r .state)" = "open" ]; then
+    echo "NOTE: milestone '$MILESTONE' is still open, issues closed later are not included" >&2
+fi
+
 # release date: milestone due date, else its close date, else today
-RELEASE_DATE=$(gh api "repos/$REPO/milestones?state=all&per_page=100" --paginate \
-    -q ".[] | select(.title == \"$MILESTONE\") | (.due_on // .closed_at // empty)" | head -n 1 | cut -c1-10)
+RELEASE_DATE=$(echo "$MILESTONE_JSON" | jq -r '(.due_on // .closed_at // empty)' | cut -c1-10)
 RELEASE_DATE="${RELEASE_DATE:-$(date +%Y-%m-%d)}"
 
-MILESTONE_NUMBER=$(gh api "repos/$REPO/milestones?state=all&per_page=100" --paginate \
-    -q ".[] | select(.title == \"$MILESTONE\") | .number" | head -n 1)
-
 ISSUES=$(gh issue list --repo "$REPO" --milestone "$MILESTONE" --state closed --limit 1000 \
-    --json number,title,url,labels,createdAt)
+    --json number,title,url,labels,createdAt,stateReason)
 
 # view: "wiki" = everything with the full prefix, otherwise the component of a VSCode extension
 render() {
@@ -75,6 +90,7 @@ render() {
 
     map(. + {names: [.labels[].name]})
     | map(select(.names | any(. as $l | excluded | index($l)) | not))
+    | map(select(.stateReason != "NOT_PLANNED" and .stateReason != "DUPLICATE"))
     | map(. + {comp: component(.names; .title)} | . + {clients: clients(.names)})
     | map(select(inView(.comp; .clients)))
     | sort_by(.createdAt) | reverse
@@ -87,10 +103,6 @@ render() {
 # nobody with push access to the repository (committers are not listed as contributors),
 # sorted by number of pull requests in the milestone (most first), then alphabetically
 contributors() {
-    if [ -z "$MILESTONE_NUMBER" ]; then
-        echo "contributors: milestone '$MILESTONE' not found" >&2
-        return 0
-    fi
     local committers
     if ! committers=$(gh api "repos/$REPO/collaborators?per_page=100" --paginate \
             -q '.[] | select(.permissions.push == true) | .login' | jq -R . | jq -s 'map(ascii_downcase)') \
@@ -134,43 +146,65 @@ header() {
     echo
 }
 
-header
-echo "#### important highlights"
-echo
-echo "* TODO"
-echo
-ECLIPSE_RELEASE=$(eclipse_release "$RELEASE_DATE")
-if [ -n "$ECLIPSE_RELEASE" ]; then
-    echo "#### updates to the Spring Tools for Eclipse distribution"
-    echo
-    echo "* updated to the latest Eclipse $ECLIPSE_RELEASE release ([new and noteworthy](https://eclipseide.org/release/noteworthy/))"
-    echo
-fi
-echo "#### all fixes and improvements in detail"
-echo
-render wiki
-
-CONTRIBUTORS=$(contributors)
-if [ -n "$CONTRIBUTORS" ]; then
-    echo
-    echo "#### contributors"
-    echo
-    echo "We'd like to thank all the contributors who worked on this release:"
-    echo
-    echo "$CONTRIBUTORS"
-fi
-
-for ext in "boot:vscode-spring-boot" "concourse:vscode-concourse" "manifest:vscode-manifest-yaml" "bosh:vscode-bosh"; do
-    echo
-    echo "# ===== vscode-extensions/${ext#*:}/CHANGELOG.md ====="
-    echo
+wiki_block() {
     header
-    ENTRIES=$(render "${ext%%:*}")
-    if [ -n "$ENTRIES" ]; then
+    echo "#### important highlights"
+    echo
+    echo "* TODO"
+    echo
+    local eclipse_release
+    eclipse_release=$(eclipse_release "$RELEASE_DATE")
+    if [ -n "$eclipse_release" ]; then
+        echo "#### updates to the Spring Tools for Eclipse distribution"
+        echo
+        echo "* updated to the latest Eclipse $eclipse_release release ([new and noteworthy](https://eclipseide.org/release/noteworthy/))"
+        echo
+    fi
+    echo "#### all fixes and improvements in detail"
+    echo
+    render wiki
+
+    local contributors
+    contributors=$(contributors)
+    if [ -n "$contributors" ]; then
+        echo
+        echo "#### contributors"
+        echo
+        echo "We'd like to thank all the contributors who worked on this release:"
+        echo
+        echo "$contributors"
+    fi
+}
+
+# $1: component (boot, concourse, manifest, bosh)
+extension_block() {
+    header
+    local entries
+    entries=$(render "$1")
+    if [ -n "$entries" ]; then
         echo "#### all fixes and improvements in detail"
         echo
-        echo "$ENTRIES"
+        echo "$entries"
     else
         echo "* no major changes"
     fi
-done
+}
+
+EXTENSIONS=("boot:vscode-spring-boot" "concourse:vscode-concourse" "manifest:vscode-manifest-yaml" "bosh:vscode-bosh")
+
+if [ -n "$OUT_DIR" ]; then
+    mkdir -p "$OUT_DIR"
+    wiki_block > "$OUT_DIR/wiki.md"
+    for ext in "${EXTENSIONS[@]}"; do
+        extension_block "${ext%%:*}" > "$OUT_DIR/${ext#*:}.md"
+    done
+    echo "Changelog files written to $OUT_DIR" >&2
+else
+    wiki_block
+    for ext in "${EXTENSIONS[@]}"; do
+        echo
+        echo "# ===== vscode-extensions/${ext#*:}/CHANGELOG.md ====="
+        echo
+        extension_block "${ext%%:*}"
+    done
+fi

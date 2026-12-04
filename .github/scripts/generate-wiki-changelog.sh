@@ -12,6 +12,9 @@
 #   4. Spring Boot - <client> : exactly one of the labels "for: eclipse", "for: vscode", "for: agent"
 #   5. Spring Boot : everything else (no or multiple "for:" labels)
 #
+# The wiki block ends with a contributors section: authors of pull requests in the milestone who are
+# neither org members/collaborators nor bots.
+#
 # After the wiki list the draft also contains the entries for the CHANGELOG.md of the VSCode extensions
 # (prefix is just the extension's component name, as in vscode-extensions/*/CHANGELOG.md):
 #   vscode-spring-boot   : Spring Boot issues labelled "for: vscode"
@@ -37,6 +40,9 @@ REPO="${REPO:-spring-projects/spring-tools}"
 RELEASE_DATE=$(gh api "repos/$REPO/milestones?state=all&per_page=100" --paginate \
     -q ".[] | select(.title == \"$MILESTONE\") | (.due_on // .closed_at // empty)" | head -n 1 | cut -c1-10)
 RELEASE_DATE="${RELEASE_DATE:-$(date +%Y-%m-%d)}"
+
+MILESTONE_NUMBER=$(gh api "repos/$REPO/milestones?state=all&per_page=100" --paginate \
+    -q ".[] | select(.title == \"$MILESTONE\") | .number" | head -n 1)
 
 ISSUES=$(gh issue list --repo "$REPO" --milestone "$MILESTONE" --state closed --limit 1000 \
     --json number,title,url,labels,createdAt)
@@ -74,6 +80,17 @@ render() {
     '
 }
 
+# external authors (no org member/owner/collaborator, no bot) of pull requests in the milestone
+contributors() {
+    [ -n "$MILESTONE_NUMBER" ] || return 0
+    gh api "repos/$REPO/issues?milestone=$MILESTONE_NUMBER&state=all&per_page=100" --paginate \
+        -q '.[] | select(.pull_request != null)
+            | select(.author_association | IN("OWNER", "MEMBER", "COLLABORATOR") | not)
+            | select(.user.type != "Bot" and (.user.login | endswith("[bot]") | not))
+            | .user.login' \
+    | sort -fu | sed 's|.*|- [@&](https://github.com/&)|'
+}
+
 header() {
     echo "## $RELEASE_DATE (${MILESTONE/.RELEASE/ RELEASE}, incl. language servers version $LS_VERSION)"
     echo
@@ -87,6 +104,16 @@ echo
 echo "#### all fixes and improvements in detail"
 echo
 render wiki
+
+CONTRIBUTORS=$(contributors)
+if [ -n "$CONTRIBUTORS" ]; then
+    echo
+    echo "#### contributors"
+    echo
+    echo "We'd like to thank all the contributors who worked on this release:"
+    echo
+    echo "$CONTRIBUTORS"
+fi
 
 for ext in "boot:vscode-spring-boot" "concourse:vscode-concourse" "manifest:vscode-manifest-yaml" "bosh:vscode-bosh"; do
     echo

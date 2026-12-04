@@ -7,6 +7,10 @@ on:
         description: Github milestone title, i.e. 5.4.0.RELEASE
         required: true
         type: string
+      ls-version:
+        description: Language servers version, i.e. 2.4.0
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -24,8 +28,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE: ${{ inputs.release }}
+          LS_VERSION: ${{ inputs.ls-version }}
         run: |
-          ./.github/scripts/generate-wiki-changelog.sh "$RELEASE" | tee generated-changelog.md
+          ./.github/scripts/generate-wiki-changelog.sh "$RELEASE" "$LS_VERSION" | tee generated-changelog.md
           {
             echo '```markdown'
             cat generated-changelog.md

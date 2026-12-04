@@ -19,18 +19,24 @@
 #   vscode-manifest-yaml : CF Manifest issues (not Eclipse-only)
 #   vscode-bosh          : BOSH issues (not Eclipse-only)
 #
-# Usage: generate-wiki-changelog.sh <milestone-title, e.g. 5.4.0.RELEASE>
+# Usage: generate-wiki-changelog.sh <milestone-title, e.g. 5.4.0.RELEASE> <language servers version, e.g. 2.4.0>
 # Requires: gh (authenticated via GH_TOKEN), jq
 
 set -e
 
-if [ -z "$1" ]; then
-    echo "Usage: $0 <milestone-title>"
+if [ -z "$1" ] || [ -z "$2" ]; then
+    echo "Usage: $0 <milestone-title> <language-servers-version>"
     exit 1
 fi
 
 MILESTONE="$1"
+LS_VERSION="$2"
 REPO="${REPO:-spring-projects/spring-tools}"
+
+# release date: milestone due date, else its close date, else today
+RELEASE_DATE=$(gh api "repos/$REPO/milestones?state=all&per_page=100" --paginate \
+    -q ".[] | select(.title == \"$MILESTONE\") | (.due_on // .closed_at // empty)" | head -n 1 | cut -c1-10)
+RELEASE_DATE="${RELEASE_DATE:-$(date +%Y-%m-%d)}"
 
 ISSUES=$(gh issue list --repo "$REPO" --milestone "$MILESTONE" --state closed --limit 1000 \
     --json number,title,url,labels,createdAt)
@@ -69,7 +75,7 @@ render() {
 }
 
 header() {
-    echo "## $(date +%Y-%m-%d) ($MILESTONE)"
+    echo "## $RELEASE_DATE (${MILESTONE/.RELEASE/ RELEASE}, incl. language servers version $LS_VERSION)"
     echo
 }
 

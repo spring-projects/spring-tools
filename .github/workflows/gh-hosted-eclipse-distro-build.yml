@@ -35,13 +35,13 @@ env:
   AWS_S3_BUCKET: ${{ secrets.CDN_BUCKET }}/spring-tools
   DOWNLOAD_URL_ROOT: https://cdn.spring.io/spring-tools
   CDN_BUCKET: ${{ secrets.CDN_BUCKET }}
-  PUBLISH_ARTIFACTS: ${{ github.repository == 'spring-projects/spring-tools' }}
-  GPG_SIGN_PROFILE: ${{ github.repository == 'spring-projects/spring-tools' && '-Pgpg.sign' || '' }}
 
 jobs:
 
   eclipse-distro-build:
     runs-on: ubuntu-latest
+    env:
+      PUBLISH_ARTIFACTS: ${{ github.repository_owner == 'spring-projects' }}
     steps:
       - name: Setup AWS CLI 2.22
         if: ${{ env.PUBLISH_ARTIFACTS == 'true' }}
@@ -64,10 +64,16 @@ jobs:
       - name: Enforce https instead of http
         run: ./nohttp.sh
       - name: Install GPG key
-        if: ${{ env.PUBLISH_ARTIFACTS == 'true' }}
+        env:
+          GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
+          GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
         run: |
-          echo "${{ secrets.GPG_PRIVATE_KEY }}" > gpg.asc
-          echo "${{ secrets.GPG_PASSPHRASE }}" | gpg --batch --yes --passphrase-fd 0 --import gpg.asc
+          if [ -z "$GPG_PRIVATE_KEY" ] || [ -z "$GPG_PASSPHRASE" ]; then
+            echo "GPG secrets are not available, artifacts will not be signed"
+            exit 0
+          fi
+          echo "$GPG_PRIVATE_KEY" > gpg.asc
+          echo "$GPG_PASSPHRASE" | gpg --batch --yes --passphrase-fd 0 --import gpg.asc
       - name: Project Version
         id: project-version
         run: |
@@ -78,6 +84,7 @@ jobs:
       - name: Build Eclipse Distro
         env:
 #          MAVEN_OPTS: -Dmaven.wagon.httpconnectionManager.ttlSeconds=40 -Dmaven.wagon.http.retryHandler.count=10 -Daether.connector.http.connectionMaxTtl=40 -Dhttp.keepAlive=false -Dhttpclient.retry-max=30 -Dorg.eclipse.ecf.provider.filetransfer.httpclient.retrieve.readTimeout=1800000 -Dorg.eclipse.ecf.provider.filetransfer.httpclient4.retrieve.readTimeout=1800000 -Dorg.eclipse.ecf.provider.filetransfer.retrieve.readTimeout=1800000 -Dorg.eclipse.ecf.provider.filetransfer.retrieve.retryAttempts=30 -Dorg.eclipse.equinox.p2.transport.ecf.retry=10
+          # Read by Maven: 'gitactions' profile and automatic activation of the 'gpg.sign' profile
           gpg_passphrase: ${{ secrets.GPG_PASSPHRASE }}
           gpg_keyname: ${{ secrets.GPG_KEYID }}
         run: |
@@ -93,7 +100,7 @@ jobs:
             p2_qualifier_param="-Dp2.qualifier=${p2_qualifier}"
           fi
           cd eclipse-distribution
-          ./mvnw --batch-mode -U clean install -P${{ inputs.eclipse_profile }} -P${{ inputs.build_type }} $sts_ls_version_param $p2_qualifier_param -Pgitactions ${{ env.GPG_SIGN_PROFILE }} \
+          ./mvnw --batch-mode -U clean install -P${{ inputs.eclipse_profile }} -P${{ inputs.build_type }} $sts_ls_version_param $p2_qualifier_param -Pgitactions \
           -Dmaven.repo.local=~/.m2/repository-signed -Dmaven.test.skip=true -Declipse.p2.mirrors=false -Dtycho.localArtifacts=ignore -Dp2.replaceQualifier=true \
           -Dskip.eclipserun.proxies=false -Dtycho.equinox.resolver.uses=true \
           -Dmaven.wagon.httpconnectionManager.ttlSeconds=120 \
@@ -187,7 +194,7 @@ jobs:
 
   sign-win-distros:
     needs: [ eclipse-distro-build ]
-    if: ${{ github.repository == 'spring-projects/spring-tools' }}
+    if: ${{ github.repository_owner == 'spring-projects' }}
     runs-on: ubuntu-latest
     steps:
       - name: Setup AWS CLI 2.22
@@ -246,7 +253,7 @@ jobs:
 
   sign-osx-distros:
     needs: [ eclipse-distro-build ]
-    if: ${{ github.repository == 'spring-projects/spring-tools' }}
+    if: ${{ github.repository_owner == 'spring-projects' }}
     runs-on: macos-15
     env:
       # Mac signing/notarization disabled for the GitHub hosted workflow; set to 'true' to re-enable
@@ -359,7 +366,7 @@ jobs:
 
   purge_cache:
     needs: [ eclipse-distro-build, sign-win-distros, sign-osx-distros ]
-    if: ${{ always() && github.repository == 'spring-projects/spring-tools' && inputs.build_type != 'snapshot' && contains(join(needs.*.result, ','), 'success')}}
+    if: ${{ always() && github.repository_owner == 'spring-projects' && inputs.build_type != 'snapshot' && contains(join(needs.*.result, ','), 'success')}}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # 7.0.1
@@ -384,7 +391,7 @@ jobs:
 
   gchat-message:
     needs: [ eclipse-distro-build, sign-win-distros, sign-osx-distros ]
-    if: ${{ github.repository == 'spring-projects/spring-tools' && inputs.build_type == 'release' }}
+    if: ${{ github.repository_owner == 'spring-projects' && inputs.build_type == 'release' }}
     name: Send GChat message
     runs-on: ubuntu-latest
     steps:
@@ -458,7 +465,7 @@ jobs:
 
   cleanup:
     needs: [ eclipse-distro-build, sign-win-distros, sign-osx-distros ]
-    if: ${{ always() && github.repository == 'spring-projects/spring-tools' }}
+    if: ${{ always() && github.repository_owner == 'spring-projects' }}
     runs-on: ubuntu-latest
     steps:
       - name: Remove Temp Build Artifacts from S3

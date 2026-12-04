@@ -31,8 +31,8 @@ env:
   AWS_DEFAULT_REGION: us-east-1
   AWS_ENDPOINT_URL_S3:  ${{ secrets.CDN_S3_ENDPOINT }}
   AWS_S3_BUCKET: ${{ secrets.CDN_BUCKET }}/spring-tools
-  PUBLISH_ARTIFACTS: ${{ github.repository == 'spring-projects/spring-tools' }}
-  GPG_SIGN_PROFILE: ${{ github.repository == 'spring-projects/spring-tools' && '-Pgpg.sign' || '' }}
+  # Publishing steps run only in the upstream repository, not in forks
+  PUBLISH_ARTIFACTS: ${{ github.repository_owner == 'spring-projects' }}
   DOWNLOAD_URL_ROOT: https://cdn.spring.io/spring-tools
 
 jobs:
@@ -71,20 +71,27 @@ jobs:
             ./mvnw --batch-mode clean install -DskipTests=${{ inputs.skip_tests }}
           fi
       - name: Install GPG key
-        if: ${{ env.PUBLISH_ARTIFACTS == 'true' }}
+        env:
+          GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
+          GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
         run: |
-          echo "${{ secrets.GPG_PRIVATE_KEY }}" > gpg.asc
-          echo "${{ secrets.GPG_PASSPHRASE }}" | gpg --batch --yes --passphrase-fd 0 --import gpg.asc
+          if [ -z "$GPG_PRIVATE_KEY" ] || [ -z "$GPG_PASSPHRASE" ]; then
+            echo "GPG secrets are not available, artifacts will not be signed"
+            exit 0
+          fi
+          echo "$GPG_PRIVATE_KEY" > gpg.asc
+          echo "$GPG_PASSPHRASE" | gpg --batch --yes --passphrase-fd 0 --import gpg.asc
       - name: Build Eclipse LS extensions
         env:
+          # Read by Maven: 'gitactions' profile and automatic activation of the 'gpg.sign' profile
           gpg_passphrase: ${{ secrets.GPG_PASSPHRASE }}
           gpg_keyname: ${{ secrets.GPG_KEYID }}
         run: |
           cd eclipse-language-servers
           if command -v xvfb-run ; then
-            xvfb-run ./mvnw --batch-mode clean install -P${{ inputs.eclipse_profile }} -P${{ inputs.build_type }} -Pgitactions ${{ env.GPG_SIGN_PROFILE }} -Dmaven.test.skip=true -Dhttpclient.retry-max=20 -Declipse.p2.mirrors=false -Dtycho.localArtifacts=ignore
+            xvfb-run ./mvnw --batch-mode clean install -P${{ inputs.eclipse_profile }} -P${{ inputs.build_type }} -Pgitactions -Dmaven.test.skip=true -Dhttpclient.retry-max=20 -Declipse.p2.mirrors=false -Dtycho.localArtifacts=ignore
           else
-            ./mvnw --batch-mode clean install -P${{ inputs.eclipse_profile }} -P${{ inputs.build_type }} -Pgitactions ${{ env.GPG_SIGN_PROFILE }} -Dmaven.test.skip=true -Dhttpclient.retry-max=20 -Declipse.p2.mirrors=false -Dtycho.localArtifacts=ignore
+            ./mvnw --batch-mode clean install -P${{ inputs.eclipse_profile }} -P${{ inputs.build_type }} -Pgitactions -Dmaven.test.skip=true -Dhttpclient.retry-max=20 -Declipse.p2.mirrors=false -Dtycho.localArtifacts=ignore
           fi
       - name: Upload P2 Repo to S3
         id: upload-p2

@@ -13,7 +13,7 @@ env:
   AWS_DEFAULT_REGION: us-east-1
   AWS_ENDPOINT_URL_S3:  ${{ secrets.CDN_S3_ENDPOINT }}
   AWS_S3_BUCKET: ${{ secrets.CDN_BUCKET }}/spring-tools
-  PUBLISH_ARTIFACTS: ${{ github.repository == 'spring-projects/spring-tools' }}
+  PUBLISH_ARTIFACTS: ${{ github.repository_owner == 'spring-projects' }}
   DOWNLOAD_URL_ROOT: https://cdn.spring.io/spring-tools
 
 jobs:

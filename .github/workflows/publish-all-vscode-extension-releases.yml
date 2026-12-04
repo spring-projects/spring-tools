@@ -21,6 +21,7 @@ permissions:
 
 jobs:
   publish-vscode-releases:
+    if: github.repository_owner == 'spring-projects'
     runs-on: ubuntu-latest
     name: Publish '${{ inputs.version }}'
     steps:

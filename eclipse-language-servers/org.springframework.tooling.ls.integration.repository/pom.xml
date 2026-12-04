@@ -18,6 +18,11 @@
 	<profiles>
 		<profile>
 			<id>gpg.sign</id>
+			<activation>
+				<property>
+					<name>env.gpg_passphrase</name>
+				</property>
+			</activation>
 			<build>
 				<plugins>
 					<plugin>

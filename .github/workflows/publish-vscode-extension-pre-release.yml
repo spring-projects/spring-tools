@@ -19,6 +19,7 @@ permissions:
   
 jobs:
   build-vscode-extension:
+    if: github.repository_owner == 'spring-projects'
     runs-on: ubuntu-latest
     name: Publish Pre-Release for VSCode Extension '${{ inputs.extension-name }}'
     env:

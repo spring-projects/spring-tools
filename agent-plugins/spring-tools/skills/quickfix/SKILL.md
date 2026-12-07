@@ -15,7 +15,9 @@ To find the official explanation and potential fixes for this issue, read its ex
 
 If that explanation refers to another diagnostic code (for example "see `JAVA_LAMBDA_DSL`"), also read the explanation file of that code before deciding on a fix; such hints are usually meant to be applied together.
 
-If the file does not exist, use the diagnostic message reported by the spring-tools MCP server (it often names the exact element, path, or version involved) together with your general Spring Boot knowledge to fix the issue.
+If the playbook is missing, stop and report the diagnostic code and expected path so the user can check the code or plugin installation.
+
+When applying a playbook’s VS Code settings example to the standalone server, use the workspace’s `.claude/spring-tools.properties` with dotted keys or `.claude/spring-tools.json` with nested keys. JSON overrides properties. Restart the host or reconnect the MCP server to load the change.
 
 Based on the provided "Explanations" and "Fixes" in that file:
 

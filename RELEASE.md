@@ -99,10 +99,8 @@ stateDiagram-v2
 The `spring-tools` [agent plugin](agent-plugins/spring-tools/README.md) downloads
 and launches the standalone Spring Boot language server (Jandex-based, no JDT LS)
 as an MCP server for Claude Code, GitHub Copilot CLI, Codex, and OpenCode.
-Its release process is different from the other
-two tracks: there is no RC/staging step — the release workflow builds *and*
-publishes atomically in one shot, so verification has to happen locally
-*before* that workflow is dispatched.
+The release workflow builds and publishes the plugin in one workflow run.
+Complete local verification before dispatching it.
 
 | # | Step | Workflow | Key inputs |
 |---|------|----------|------------|

@@ -66,6 +66,15 @@ export function collectMcpTools(root) {
     return tools;
 }
 
+export function checkRuntimeTools(tools, advertisedNames) {
+    const missing = [...tools.keys()].filter((name) => !advertisedNames.includes(name));
+    const unexpected = advertisedNames.filter((name) => !tools.has(name));
+    return [
+        ...missing.map((name) => `missing MCP tool: ${name}`),
+        ...unexpected.map((name) => `unexpected MCP tool: ${name}`),
+    ];
+}
+
 /** Index of the `)` closing the parenthesis opened just before `start`, ignoring parens inside string literals. */
 function matchingParen(text, start) {
     let depth = 1;

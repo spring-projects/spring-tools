@@ -54,6 +54,8 @@ import com.google.gson.JsonPrimitive;
  *       </pre>
  * </ul>
  *
+ * <p>Standalone mode enables Modulith project tracking by default. Either settings file can disable it.
+ *
  * <p>When both files are present they are merged: the properties file provides the base
  * and the JSON file overrides it (JSON takes precedence). Settings are applied once at
  * startup by pushing them straight into the {@link SettingsStore}, which is the same store
@@ -82,20 +84,22 @@ public class StandaloneSettingsLoader implements SmartInitializingSingleton {
 
 	@Override
 	public void afterSingletonsInstantiated() {
+		JsonObject settings = new JsonObject();
+		setNestedValue(settings, new String[] { "boot-java", "modulith-project-tracking" }, 0, new JsonPrimitive(true));
+
 		String projectDir = properties.getProjectDir();
-		if (projectDir == null || projectDir.isBlank()) {
-			return;
+		if (projectDir != null && !projectDir.isBlank()) {
+			settings = loadProjectSettings(projectDir, settings);
 		}
+		settingsStore.update(new Settings(settings));
+	}
 
-		JsonObject merged = new JsonObject();
-		boolean anyLoaded = false;
-
+	private JsonObject loadProjectSettings(String projectDir, JsonObject merged) {
 		Path propsFile = Paths.get(projectDir, PROPERTIES_SETTINGS_FILE);
 		if (Files.exists(propsFile)) {
 			JsonObject fromProps = loadFromProperties(propsFile);
 			if (fromProps != null) {
 				merged = deepMerge(merged, fromProps);
-				anyLoaded = true;
 				log.info("Loaded Claude settings from {}", propsFile);
 			}
 		}
@@ -105,14 +109,11 @@ public class StandaloneSettingsLoader implements SmartInitializingSingleton {
 			JsonObject fromJson = loadFromJson(jsonFile);
 			if (fromJson != null) {
 				merged = deepMerge(merged, fromJson);
-				anyLoaded = true;
 				log.info("Loaded Claude settings from {}", jsonFile);
 			}
 		}
 
-		if (anyLoaded) {
-			settingsStore.update(new Settings(merged));
-		}
+		return merged;
 	}
 
 	private JsonObject loadFromProperties(Path file) {

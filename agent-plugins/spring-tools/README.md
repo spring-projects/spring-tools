@@ -4,6 +4,8 @@ An agent plugin that contributes the Spring Tools Language Server, exposing Spri
 
 Unlike the VS Code extension, this plugin uses the **standalone** variant of the language server which operates **without** JDT Language Server. Project classpath is computed directly via Maven and Gradle tooling; type indexing uses Jandex.
 
+Other Agent Plugins-compatible hosts can reuse `plugin.json`, `mcp.json`, and `skills/`. The project tests Claude Code, Copilot CLI, Codex CLI, and OpenCode.
+
 ## Requirements
 
 - Java 21+ — found via `SPRING_TOOLS_JAVA`, then `$JAVA_HOME/bin/java`, then `java` on `PATH` (the first candidate that reports Java 21 or newer is used)
@@ -76,7 +78,7 @@ claude
 Then, ask Claude a test query to verify the MCP integration. For example:
 > "Check the project diagnostics for CoffeeController.java."
 
-Claude calls the `getProjectDiagnostics` MCP tool and summarizes the exact Spring Boot warnings and quick fixes it reports. Note that the MCP server is available within a few seconds, but the project itself only shows up in `getProjectList` once the language server has resolved the Maven/Gradle project model - a few seconds with a warm dependency cache, up to a couple of minutes on a cold one. The `validate` skill retries `getProjectList` while the list is still empty.
+Claude calls `getProjectDiagnostics` for the Spring Boot diagnostics. Each diagnostic code has a separate playbook with fix instructions. Note that the MCP server is available within a few seconds, but the project itself only shows up in `getProjectList` once the language server has resolved the Maven/Gradle project model - a few seconds with a warm dependency cache, up to a couple of minutes on a cold one. The `validate` skill retries `getProjectList` while the list is still empty.
 
 #### Verify quick fixes
 
@@ -277,15 +279,17 @@ Nested JSON matching the VSCode `boot-java` / `spring-boot` configuration struct
 
 **Lombok support** is off by default. With `boot-java.lombok.on=true` the constructors Lombok generates (`@RequiredArgsConstructor`, `@AllArgsConstructor`, `@Data`, `@Value`, ...) are taken into account when indexing, so their injection points show up. `lombok.config` files are not read; two of their keys have settings of their own instead: `boot-java.lombok.field-defaults-final=true` (as `lombok.fieldDefaults.defaultFinal = true`) and `boot-java.lombok.copy-spring-annotations=true` (copy Spring's `@Qualifier` and `@Value` onto the generated constructor parameters, as with `lombok.copyableAnnotations`).
 
+**Spring Modulith project tracking** is enabled by default, matching VS Code and Eclipse. The language server derives module metadata from compiled classes, so build the project before expecting `MODULITH_TYPE_REF_VIOLATION` diagnostics. Set `boot-java.modulith-project-tracking=false` to disable tracking and its class-file listeners.
+
 The full list of available categories, problem codes and parameters is embedded in the language server JAR as `problem-types.json` (inside the nested `spring-boot-language-server-*.jar`). They are the same keys used in the VSCode extension's settings, so the `boot-java.*` / `spring-boot.*` entries of `vscode-extensions/vscode-spring-boot/package.json` double as a reference.
 
-Settings are applied once at startup. You must restart the language server for changes to take effect: restart Claude Code, or reconnect the `spring-tools-mcp` server from the `/mcp` menu.
+Restart the host or reconnect the `spring-tools-mcp` server to load updated settings.
 
 ## What the language server provides
 
 Via MCP tools:
 
-- **Diagnostics** — Spring-specific warnings and quick fixes (missing annotations, incorrect bean wiring, etc.), including version validation results and checks of `application.properties` / `application.yml` / `META-INF/spring.factories` (unknown or deprecated properties, type mismatches, structural errors, unsupported factories keys). Config files under test resources are only included when `boot-java.scan-java-test-sources.on=true` is set (see below)
+- **Diagnostics** — Spring-specific findings with separate fix playbooks. Diagnostics cover missing annotations, incorrect bean wiring, version validation, and checks of `application.properties` / `application.yml` / `META-INF/spring.factories` (unknown or deprecated properties, type mismatches, structural errors, unsupported factories keys). Config files under test resources are only included when `boot-java.scan-java-test-sources.on=true` is set (see below)
 - **Project insight** — bean, component, and request-mapping lookups; logical structure and architectural change tracking; resolved project classpath; Java and Spring Boot version; release and support information for Spring projects
 
 Skills are available by name to Codex, Copilot CLI and OpenCode, and are namespaced as `/spring-tools:<name>` in Claude Code. Hosts can also select them automatically when relevant:

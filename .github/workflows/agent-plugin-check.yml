@@ -18,6 +18,11 @@ on:
       - 'headless-services/spring-boot-language-server/src/main/java/org/springframework/ide/vscode/boot/yaml/reconcile/ApplicationYamlASTReconciler.java'
       - 'headless-services/commons/commons-yaml/src/main/java/org/springframework/ide/vscode/commons/yaml/reconcile/YamlSchemaProblems.java'
       - 'headless-services/spring-boot-language-server/src/main/java/org/springframework/ide/vscode/boot/mcp/**'
+      - 'headless-services/spring-boot-language-server/src/main/java/org/springframework/ide/vscode/boot/app/**'
+      - 'headless-services/spring-boot-language-server/src/main/java/org/springframework/ide/vscode/boot/factories/**'
+      - 'headless-services/spring-boot-language-server/src/main/java/org/springframework/ide/vscode/boot/java/utils/SpringIndexer*.java'
+      - 'headless-services/spring-boot-language-server/pom.xml'
+      - 'headless-services/spring-boot-language-server-standalone/pom.xml'
       - 'headless-services/spring-boot-language-server-standalone/src/main/java/**'
       - '.github/workflows/release-standalone-ls.yml'
       - '.github/workflows/snapshot-standalone-ls.yml'
@@ -31,6 +36,11 @@ on:
       - 'headless-services/spring-boot-language-server/src/main/java/org/springframework/ide/vscode/boot/yaml/reconcile/ApplicationYamlASTReconciler.java'
       - 'headless-services/commons/commons-yaml/src/main/java/org/springframework/ide/vscode/commons/yaml/reconcile/YamlSchemaProblems.java'
       - 'headless-services/spring-boot-language-server/src/main/java/org/springframework/ide/vscode/boot/mcp/**'
+      - 'headless-services/spring-boot-language-server/src/main/java/org/springframework/ide/vscode/boot/app/**'
+      - 'headless-services/spring-boot-language-server/src/main/java/org/springframework/ide/vscode/boot/factories/**'
+      - 'headless-services/spring-boot-language-server/src/main/java/org/springframework/ide/vscode/boot/java/utils/SpringIndexer*.java'
+      - 'headless-services/spring-boot-language-server/pom.xml'
+      - 'headless-services/spring-boot-language-server-standalone/pom.xml'
       - 'headless-services/spring-boot-language-server-standalone/src/main/java/**'
       - '.github/workflows/release-standalone-ls.yml'
       - '.github/workflows/snapshot-standalone-ls.yml'
@@ -77,7 +87,7 @@ on:
         description: 'Anthropic model for run-opencode-evals (anthropic/model)'
         type: string
         required: false
-        default: 'anthropic/claude-sonnet-4-5'
+        default: 'anthropic/claude-haiku-4-5'
 
 permissions:
   contents: read

@@ -1,5 +1,5 @@
 /*******************************************************************************
- * Copyright (c) 2022, 2024 VMware, Inc.
+ * Copyright (c) 2022, 2026 VMware, Inc.
  * All rights reserved. This program and the accompanying materials
  * are made available under the terms of the Eclipse Public License v1.0
  * which accompanies this distribution, and is available at
@@ -11,6 +11,7 @@
 package org.springframework.ide.vscode.boot.factories;
 
 import java.util.Map;
+import java.util.function.Predicate;
 
 import org.eclipse.lsp4j.TextDocumentIdentifier;
 import org.springframework.ide.vscode.boot.app.BootJavaConfig;
@@ -42,18 +43,22 @@ public class SpringFactoriesReconcileEngine implements IReconcileEngine {
 		this.projectFinder = projectFinder;
 		
 		keyValuePairReconcilers = Map.of(
-				"org.springframework.boot.autoconfigure.EnableAutoConfiguration", (project, pair, problemCollector) -> {
-					Option applicability = config.getProblemApplicability(Boot3JavaProblemType.FACTORIES_KEY_NOT_SUPPORTED);
-					if (applicability == Option.ON || (applicability == Option.AUTO && SpringProjectUtil.springBootVersionGreaterOrEqual(3, 0, 0).test(project))) {
-						ReconcileProblemImpl problem = new ReconcileProblemImpl(
-								Boot3JavaProblemType.FACTORIES_KEY_NOT_SUPPORTED,
-								"Key is not supported as of Spring Boot 3. See Boot 3 documentation topic \"Locating Auto-configuration Candidates\"",
-								pair.getOffset(),
-								pair.getLength());
-						problemCollector.accept(problem);
-					}
-				}
-		);
+				"org.springframework.boot.autoconfigure.EnableAutoConfiguration",
+				removedKey(config, SpringProjectUtil.springBootVersionGreaterOrEqual(3, 0, 0),
+						"Key is not supported as of Spring Boot 3. See Boot 3 documentation topic \"Locating Auto-configuration Candidates\""),
+				"org.springframework.boot.env.EnvironmentPostProcessor",
+				removedKey(config, SpringProjectUtil.springBootVersionGreaterOrEqual(4, 2, 0),
+						"Key and type were removed in Spring Boot 4.2. Use org.springframework.boot.EnvironmentPostProcessor instead"));
+	}
+
+	private static KeyValuePairReconciler removedKey(BootJavaConfig config, Predicate<IJavaProject> removedIn, String message) {
+		return (project, pair, collector) -> {
+			var type = Boot3JavaProblemType.FACTORIES_KEY_NOT_SUPPORTED;
+			Option applicability = config.getProblemApplicability(type);
+			if (applicability == Option.ON || (applicability == Option.AUTO && removedIn.test(project))) {
+				collector.accept(new ReconcileProblemImpl(type, message, pair.getOffset(), pair.getLength()));
+			}
+		};
 	}
 
 	@Override

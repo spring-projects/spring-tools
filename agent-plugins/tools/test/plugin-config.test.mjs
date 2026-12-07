@@ -38,6 +38,7 @@ import {
     checkManifest,
     checkOpenCodeAgent,
     checkOpenCodeConfig,
+    checkRuntimeTools,
     checkSkill,
     collectMcpTools,
     parseAllowedTools,
@@ -65,6 +66,17 @@ test('the language server exposes the MCP tools the plugin relies on', () => {
     }
     assert.deepEqual(tools.get('fileChanged'), ['filePath']);
     assert.deepEqual(tools.get('getProjectDiagnostics'), ['projectName']);
+});
+
+test('runtime MCP parity detects a substituted tool even when the tool count matches', () => {
+    const names = [...tools.keys()];
+    assert.deepEqual(checkRuntimeTools(tools, names), []);
+    const removed = names.pop();
+    names.push('unknownTool');
+    assert.deepEqual(checkRuntimeTools(tools, names), [
+        `missing MCP tool: ${removed}`,
+        'unexpected MCP tool: unknownTool',
+    ]);
 });
 
 test('hooks.json only calls existing MCP tools through the plugin-scoped server with matching parameters', () => {
@@ -466,6 +478,52 @@ test('snapshot workflow updates the portable and Claude plugin manifest versions
     assert.match(workflow, /jq --arg v "\$version" '\.version = \$v' agent-plugins\/spring-tools\/\.claude-plugin\/plugin\.json/);
     assert.match(workflow, /jq --arg v "\$version" '\.version = \$v' agent-plugins\/spring-tools\/plugin\.json/);
     assert.match(workflow, /git add agent-plugins\/spring-tools\/\.claude-plugin\/plugin\.json agent-plugins\/spring-tools\/plugin\.json/);
+});
+
+test('standalone release defaults to publishing and rejects other distributions before checkout', () => {
+    const workflow = readFileSync(join(repoRoot, '.github/workflows/release-standalone-ls.yml'), 'utf8');
+    assert.equal(workflow.match(/default: release$/gm)?.length, 2);
+    const firstStep = workflow.split('    steps:\n')[1].split('      - name: Checkout')[0];
+    assert.match(firstStep, /DIST: \$\{\{ inputs\.dist \}\}/);
+    const guard = firstStep.split('        run: |\n')[1];
+    for (const dist of ['release', 'pre', 'snapshot', '']) {
+        const result = spawnSync('bash', ['-c', guard], { env: { ...process.env, DIST: dist } });
+        assert.equal(result.status, dist === 'release' ? 0 : 1, `dist=${dist}`);
+    }
+});
+
+test('standalone release initializes the marketplace only when S3 reports NoSuchKey', (t) => {
+    const workflow = readFileSync(join(repoRoot, '.github', 'workflows', 'release-standalone-ls.yml'), 'utf8');
+    const download = workflow.split('      - name: Update Marketplace JSON\n        run: |\n')[1].split('          version=')[0];
+    const cwd = mkdtempSync(join(tmpdir(), 'spring-marketplace-'));
+    t.after(() => rmSync(cwd, { recursive: true, force: true }));
+    const script = `
+        aws() {
+            [[ "$*" == 's3api get-object --bucket cdn --key spring-tools/release/claude-plugins/marketplace.json ./marketplace.json' ]] || return 2
+            if [[ -n "$S3_ERROR" ]]; then
+                printf '%s\\n' "$S3_ERROR" >&2
+                return 254
+            fi
+            printf '%s\\n' '{"plugins":[{"name":"existing-plugin"}]}' > ./marketplace.json
+        }
+        ${download}
+        cat ./marketplace.json
+    `;
+    const run = (error) => spawnSync('bash', ['-e', '-c', script], {
+        cwd, encoding: 'utf8', env: { ...process.env, AWS_S3_BUCKET: 'cdn/spring-tools', S3_ERROR: error },
+    });
+    const existing = run('');
+    assert.equal(existing.status, 0, existing.stderr);
+    assert.deepEqual(JSON.parse(existing.stdout).plugins, [{ name: 'existing-plugin' }]);
+    const missing = run('An error occurred (NoSuchKey) when calling the GetObject operation: Key does not exist');
+    assert.equal(missing.status, 0, missing.stderr);
+    assert.deepEqual(JSON.parse(missing.stdout).plugins, []);
+    for (const error of ['(AccessDenied) when calling the GetObject operation', 'Could not connect to the endpoint URL']) {
+        const failed = run(error);
+        assert.equal(failed.status, 1);
+        assert.equal(failed.stdout, '');
+        assert.equal(failed.stderr.trim(), error);
+    }
 });
 
 test('agent plugin checks run for publishing workflow changes', () => {

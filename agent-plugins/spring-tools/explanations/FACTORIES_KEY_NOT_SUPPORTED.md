@@ -1,9 +1,10 @@
 ## Explanations
-This error indicates that a `META-INF/spring.factories` file registers auto-configuration classes under the key `org.springframework.boot.autoconfigure.EnableAutoConfiguration`. Spring Boot 3.0 removed support for this key: auto-configurations must instead be listed in `META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports`, one fully qualified class name per line. Spring Boot 2.7 introduced the imports file and deprecated loading auto-configurations from `spring.factories`; with Spring Boot 3.0 entries under the `EnableAutoConfiguration` key are silently ignored, so an auto-configuration that is still registered only there never becomes active.
+The diagnostic identifies a registration in `META-INF/spring.factories` that the project's Spring Boot version no longer supports. The fix depends on the key.
 
-This diagnostic applies to the `EnableAutoConfiguration` key. Keep other registrations, such as `org.springframework.context.ApplicationListener`, in `spring.factories`. For `EnvironmentPostProcessor` registrations, Spring Boot 2.x and 3.x use the `org.springframework.boot.env.EnvironmentPostProcessor` key. Spring Boot 4.0 introduced the `org.springframework.boot.EnvironmentPostProcessor` key and kept the old key through 4.1. Spring Boot 4.2 requires the new key and Java import.
+- Spring Boot 3.0 stopped loading auto-configurations registered under `org.springframework.boot.autoconfigure.EnableAutoConfiguration`. Move the class names to `META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports`, one per line. Spring Boot 2.7 also reads this file.
+- Spring Boot 4.2 removed `org.springframework.boot.env.EnvironmentPostProcessor`. Change the registration key and the Java import to `org.springframework.boot.EnvironmentPostProcessor`. Spring Boot introduced the new type in 4.0 and supported the old key through 4.1.
 
-The language server reconciles `spring.factories` files and raises this error when the problem is enabled explicitly in the settings, or, in the default automatic mode, when the project's Spring Boot version is 3.0.0 or newer. The marker covers the whole key/value pair, including any continuation lines. There is no automatic quick fix; move the entries to the imports file by hand as shown below.
+Keep unrelated registrations, such as `org.springframework.context.ApplicationListener`, in `spring.factories`. The version checks apply in automatic mode. Explicitly enabling the diagnostic bypasses them. The marker covers the key/value pair, including continuation lines.
 
 For more details, see the official Spring Boot documentation:
 - [Spring Boot 3.0 Migration Guide: Auto-configuration Files](https://github.com/spring-projects/spring-boot/wiki/Spring-Boot-3.0-Migration-Guide#auto-configuration-files) (removal of the `EnableAutoConfiguration` key; other keys are unaffected; libraries targeting 2.x and 3.x can list classes in both files)
@@ -80,6 +81,31 @@ com.mycorp.libx.autoconfigure.LibXAutoConfiguration
 *After (`META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports` added for Spring Boot 2.7 and 3.x consumers):*
 ```properties
 com.mycorp.libx.autoconfigure.LibXAutoConfiguration
+```
+
+**Fix 3: Update `EnvironmentPostProcessor` registration and imports**
+On Spring Boot 4.2 or newer, change both the registration key and the Java import. The class implementation itself can otherwise stay as it is.
+
+*Before (`META-INF/spring.factories`):*
+```properties
+org.springframework.boot.env.EnvironmentPostProcessor=\
+com.mycorp.libx.env.LibXEnvironmentPostProcessor
+```
+
+*After (`META-INF/spring.factories`):*
+```properties
+org.springframework.boot.EnvironmentPostProcessor=\
+com.mycorp.libx.env.LibXEnvironmentPostProcessor
+```
+
+*Before (Java import):*
+```java
+import org.springframework.boot.env.EnvironmentPostProcessor;
+```
+
+*After (Java import):*
+```java
+import org.springframework.boot.EnvironmentPostProcessor;
 ```
 
 **Note on test slices:** The same change applies to custom test slice annotations. Auto-configurations that used to be registered under a `spring.factories` key named after the slice annotation are now listed in `META-INF/spring/<fully qualified name of the slice annotation>.imports`, again one class per line.

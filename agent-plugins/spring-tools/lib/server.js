@@ -84,8 +84,6 @@ async function resolveJar(log) {
 async function start() {
     /** @param {string} line */
     const log = (line) => console.error(`[spring-tools] ${line}`);
-    // The plugin root changes on every plugin update, so runtime state such as the log file goes to
-    // the persistent data dir both clients export (PLUGIN_DATA is the Agent Plugins spelling).
     const project = resolveProjectDir();
     const dataDir = resolveDataDir();
     if (project.detected) {

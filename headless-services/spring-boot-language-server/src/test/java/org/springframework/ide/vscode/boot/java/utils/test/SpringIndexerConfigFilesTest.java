@@ -204,6 +204,11 @@ public class SpringIndexerConfigFilesTest {
 		Set<String> codes = result.stream().map(ProjectDiagnostic::code).collect(Collectors.toSet());
 		assertTrue(codes.containsAll(Set.of("PROP_UNKNOWN_PROPERTY", "PROP_VALUE_TYPE_MISMATCH", "YAML_UNKNOWN_PROPERTY", "YAML_SHOULD_ESCAPE", "FACTORIES_KEY_NOT_SUPPORTED")), codes.toString());
 
+		String factoriesUri = uri("src/main/resources/META-INF/spring.factories");
+		assertTrue(result.stream().anyMatch(d -> factoriesUri.equals(d.uri())
+				&& "FACTORIES_KEY_NOT_SUPPORTED".equals(d.code())
+				&& d.message().contains("org.springframework.boot.EnvironmentPostProcessor")));
+
 		ProjectDiagnostic typeMismatch = result.stream().filter(d -> "PROP_VALUE_TYPE_MISMATCH".equals(d.code()) && d.uri().endsWith("src/main/resources/application.properties")).findFirst().get();
 		assertEquals(uri("src/main/resources/application.properties"), typeMismatch.uri());
 		assertEquals("error", typeMismatch.severity());

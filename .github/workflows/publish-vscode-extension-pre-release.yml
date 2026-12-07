@@ -7,11 +7,21 @@ on:
         description: name of the extension, e.g. vscode-spring-boot
         required: true
         type: string
+      milestone:
+        description: GitHub milestone of the upcoming release, e.g. 5.5.0.RELEASE (default - the open *.RELEASE milestone with the earliest due date)
+        required: false
+        default: ''
+        type: string
   workflow_call:
     inputs:
       extension-name:
         description: name of the extension, e.g. vscode-spring-boot
         required: true
+        type: string
+      milestone:
+        description: GitHub milestone of the upcoming release, e.g. 5.5.0.RELEASE (default - the open *.RELEASE milestone with the earliest due date)
+        required: false
+        default: ''
         type: string
 
 permissions:
@@ -35,20 +45,21 @@ jobs:
       - name: Update Changelog
         env:
           GH_TOKEN: ${{ github.token }}
+          EXTENSION_NAME: ${{ inputs.extension-name }}
+          MILESTONE: ${{ inputs.milestone }}
         run: |
-          # Determine the label based on the extension name by stripping the 'vscode-' prefix
-          EXTENSION_NAME="${{ inputs.extension-name }}"
-          LABEL_NAME="${EXTENSION_NAME#vscode-}"
-          
-          # Special case for spring-boot which uses "for: vscode" instead of "theme: spring-boot-support"
-          if [ "$EXTENSION_NAME" == "vscode-spring-boot" ]; then
-            LABEL="label:\"for: vscode\""
-          else
-            LABEL="label:\"theme: ${LABEL_NAME}-support\""
+          # Without a milestone use the upcoming release: the open *.RELEASE milestone with the earliest due date
+          if [ -z "$MILESTONE" ]; then
+            MILESTONE=$(gh api "repos/${{ github.repository }}/milestones?state=open&per_page=100" --paginate -q '.[]' \
+              | jq -rs '[.[] | select((.title | endswith(".RELEASE")) and .due_on != null)] | sort_by(.due_on) | first | .title // empty')
           fi
-          
-          # Run the script to update the changelog
-          ./.github/scripts/generate-prerelease-changelog.sh ${{ inputs.extension-name }} "$LABEL"
+
+          if [ -z "$MILESTONE" ]; then
+            echo "::warning::No milestone given and no open *.RELEASE milestone with a due date found, changelog not updated"
+          else
+            echo "Updating the pre-release changelog of $EXTENSION_NAME for milestone $MILESTONE"
+            ./.github/scripts/generate-prerelease-changelog.sh "$EXTENSION_NAME" "$MILESTONE"
+          fi
       - name: Set up JDK 25
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # 6.3.0
         with:

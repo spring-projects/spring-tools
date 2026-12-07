@@ -43,6 +43,12 @@
 * _(Spring Boot)_ Allow overriding the SQL dialect used to validate native @Query statements [#1975](https://github.com/spring-projects/spring-tools/issues/1975)
 * _(Spring Boot)_ visualize changes in the logical structure view [#1974](https://github.com/spring-projects/spring-tools/issues/1974)
 * _(Spring Boot)_ use new actuator mapping data for WebMvc.fn  router functions for live hovers [#1576](https://github.com/spring-projects/spring-tools/issues/1576)
+* _(Spring Boot)_ Update language servers to Spring Boot 4.2.0 and Spring AI 2.1.0 [#2103](https://github.com/spring-projects/spring-tools/pull/2103)
+* _(Spring Boot)_ Route AOT builds through Java tooling providers and refresh metadata lenses [#2095](https://github.com/spring-projects/spring-tools/pull/2095)
+* _(Spring Boot)_ Remove unused document copy when adapting completion edits [#2089](https://github.com/spring-projects/spring-tools/pull/2089)
+* _(Spring Boot)_ put the API version into the version path segment of live request mapping URLs [#2071](https://github.com/spring-projects/spring-tools/pull/2071)
+* _(Spring Boot)_ Adopt the vscode-gradle changes [#2057](https://github.com/spring-projects/spring-tools/pull/2057)
+* _(Spring Boot)_ AOT Refresh support for Gradle projects [#2023](https://github.com/spring-projects/spring-tools/pull/2023)
 
 ## 2026-09-09 (language servers version 2.4.1)
 

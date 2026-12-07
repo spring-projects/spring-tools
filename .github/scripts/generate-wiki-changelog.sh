@@ -1,32 +1,22 @@
 #!/bin/bash
 #
-# Generates the "all fixes and improvements in detail" list for the wiki Changelog
-# from the closed issues of a GitHub milestone, one single list, e.g.:
+# Generates the changelog of a release: the entry for the wiki Changelog page and the entries for the
+# CHANGELOG.md of the VSCode extensions, from the closed issues of a GitHub milestone.
 #
-#   * _(Spring Boot - VSCode)_ some issue title [#1234](https://github.com/.../issues/1234)
-#
-# Issues closed as "not planned" or as "duplicate" are left out, as are issues with labels like
-# "type: endgame" or "status: duplicate".
-#
-# Prefix rules (first match wins):
-#   1. Concourse   : label "theme: concourse-support" or title starting with "[Concourse]"
-#   2. CF Manifest : label "theme: manifest-yaml-support" or title starting with "[Manifest]"/"[CF Manifest]"
-#   3. BOSH        : label "theme: bosh-support" or title starting with "[BOSH]"
-#   4. Spring Boot - <client> : exactly one of the labels "for: eclipse", "for: vscode", "for: agent"
-#   5. Spring Boot : everything else (no or multiple "for:" labels)
+# What the entries are (issues, pull requests without issue, exclusions, labels inferred from changed files) and
+# how they look (prefixes, which entries belong to which extension) is decided by changelog.sh. This script adds
+# the release specific parts around them.
 #
 # The wiki block ends with a contributors section: authors of pull requests in the milestone who are
-# neither org members/collaborators, committers (push access) nor bots.
+# neither org members/collaborators, committers (push access) nor bots, most pull requests first.
 #
 # If an Eclipse simultaneous release is scheduled within 5 days of the release date, the wiki block also
 # gets the "updates to the Spring Tools for Eclipse distribution" section.
 #
-# After the wiki list the draft also contains the entries for the CHANGELOG.md of the VSCode extensions
-# (prefix is just the extension's component name, as in vscode-extensions/*/CHANGELOG.md):
-#   vscode-spring-boot   : Spring Boot issues labelled "for: vscode"
-#   vscode-concourse     : Concourse issues (not Eclipse-only)
-#   vscode-manifest-yaml : CF Manifest issues (not Eclipse-only)
-#   vscode-bosh          : BOSH issues (not Eclipse-only)
+# The draft contains one block per target:
+#   wiki                  the Changelog page of the wiki
+#   vscode-spring-boot, vscode-concourse, vscode-manifest-yaml, vscode-bosh
+#                         the CHANGELOG.md of the extension, an extension without entries gets "no major changes"
 #
 # Usage: generate-wiki-changelog.sh <milestone-title, e.g. 5.4.0.RELEASE> <language servers version, e.g. 2.4.0> [output-dir]
 #
@@ -37,8 +27,11 @@
 
 set -e
 
+# shellcheck source=changelog.sh
+source "$(dirname "$0")/changelog.sh"
+
 if [ -z "$1" ] || [ -z "$2" ]; then
-    echo "Usage: $0 <milestone-title> <language-servers-version> [output-dir]"
+    echo "Usage: $0 <milestone-title> <language-servers-version> [output-dir]" >&2
     exit 1
 fi
 
@@ -47,12 +40,9 @@ LS_VERSION="$2"
 OUT_DIR="$3"
 REPO="${REPO:-spring-projects/spring-tools}"
 
-MILESTONE_JSON=$(gh api "repos/$REPO/milestones?state=all&per_page=100" --paginate \
-    -q ".[] | select(.title == \"$MILESTONE\")" | head -n 1)
-if [ -z "$MILESTONE_JSON" ]; then
-    echo "ERROR: milestone '$MILESTONE' not found in $REPO" >&2
-    exit 1
-fi
+EXTENSIONS=(vscode-spring-boot vscode-concourse vscode-manifest-yaml vscode-bosh)
+
+MILESTONE_JSON=$(cl_milestone "$MILESTONE") || exit 1
 MILESTONE_NUMBER=$(echo "$MILESTONE_JSON" | jq -r .number)
 if [ "$(echo "$MILESTONE_JSON" | jq -r .state)" = "open" ]; then
     echo "NOTE: milestone '$MILESTONE' is still open, issues closed later are not included" >&2
@@ -62,68 +52,12 @@ fi
 RELEASE_DATE=$(echo "$MILESTONE_JSON" | jq -r '(.due_on // .closed_at // empty)' | cut -c1-10)
 RELEASE_DATE="${RELEASE_DATE:-$(date +%Y-%m-%d)}"
 
-ISSUES=$(gh issue list --repo "$REPO" --milestone "$MILESTONE" --state closed --limit 1000 \
-    --json number,title,url,labels,createdAt,stateReason)
+# all entries of the milestone, filtered and formatted per target below
+ENTRIES=$(cl_entries "$MILESTONE") || exit 1
 
-# view: "wiki" = everything with the full prefix, otherwise the component of a VSCode extension
-render() {
-    echo "$ISSUES" | jq -r --arg view "$1" '
-    def excluded: ["dependencies", "type: endgame", "status: duplicate", "status: declined", "status: works-as-designed"];
-    def component($names; $title):
-        if ($names | index("theme: concourse-support")) or ($title | test("^\\s*\\[concourse\\]"; "i")) then "concourse"
-        elif ($names | index("theme: manifest-yaml-support")) or ($title | test("^\\s*\\[(cf )?manifest\\]"; "i")) then "manifest"
-        elif ($names | index("theme: bosh-support")) or ($title | test("^\\s*\\[bosh\\]"; "i")) then "bosh"
-        else "boot" end;
-    def clients($names): [ $names[] | select(. == "for: eclipse" or . == "for: vscode" or . == "for: agent") ];
-    def wikiPrefix($comp; $clients):
-        if $comp == "concourse" then "Concourse"
-        elif $comp == "manifest" then "CF Manifest"
-        elif $comp == "bosh" then "BOSH"
-        elif ($clients | length) == 1 then
-            "Spring Boot - " + ({"for: eclipse": "Eclipse", "for: vscode": "VSCode", "for: agent": "AI Agent Plugin"}[$clients[0]])
-        else "Spring Boot" end;
-    def extPrefix: {"boot": "Spring Boot", "concourse": "Concourse", "manifest": "CF-Manifest", "bosh": "BOSH"}[.];
-    def inView($comp; $clients):
-        if $view == "wiki" then true
-        elif $view == "boot" then $comp == "boot" and ($clients | index("for: vscode"))
-        else $comp == $view and (($clients | index("for: eclipse")) == null or ($clients | index("for: vscode")) != null) end;
-
-    map(. + {names: [.labels[].name]})
-    | map(select(.names | any(. as $l | excluded | index($l)) | not))
-    | map(select(.stateReason != "NOT_PLANNED" and .stateReason != "DUPLICATE"))
-    | map(. + {comp: component(.names; .title)} | . + {clients: clients(.names)})
-    | map(select(inView(.comp; .clients)))
-    | sort_by(.createdAt) | reverse
-    | .[]
-    | "* _(\(if $view == "wiki" then wikiPrefix(.comp; .clients) else (.comp | extPrefix) end))_ \(.title) [#\(.number)](\(.url))"
-    '
-}
-
-# external authors of pull requests in the milestone: no org member/owner/collaborator, no bot and
-# nobody with push access to the repository (committers are not listed as contributors),
-# sorted by number of pull requests in the milestone (most first), then alphabetically
-contributors() {
-    local committers
-    if ! committers=$(gh api "repos/$REPO/collaborators?per_page=100" --paginate \
-            -q '.[] | select(.permissions.push == true) | .login' | jq -R . | jq -s 'map(ascii_downcase)') \
-            || [ "$committers" = "[]" ]; then
-        echo "contributors: WARNING could not determine committers of $REPO, they are NOT excluded" >&2
-        committers="[]"
-    fi
-    local prs
-    prs=$(gh api "repos/$REPO/issues?milestone=$MILESTONE_NUMBER&state=all&per_page=100" --paginate \
-        -q '.[] | select(.pull_request != null) | {login: .user.login, association: .author_association, type: .user.type}' \
-        | jq -s '.')
-    echo "contributors: $(echo "$prs" | jq length) pull requests, $(echo "$committers" | jq length) committers excluded" >&2
-    echo "$prs" | jq -r --argjson committers "$committers" '
-        map(select(.association | IN("OWNER", "MEMBER", "COLLABORATOR") | not)
-            | select(.type != "Bot" and (.login | endswith("[bot]") | not))
-            | select(.login | ascii_downcase | IN($committers[]) | not))
-        | group_by(.login | ascii_downcase)
-        | map({login: .[0].login, count: length})
-        | sort_by([-.count, (.login | ascii_downcase)])
-        | .[].login' \
-    | sed 's|.*|- [@&](https://github.com/&)|'
+# $1: view, see changelog.sh
+format() {
+    echo "$ENTRIES" | cl_format "$1"
 }
 
 # Eclipse simultaneous releases (e.g. "2026-09") happen on the second Wednesday of March, June, September
@@ -162,10 +96,10 @@ wiki_block() {
     fi
     echo "#### all fixes and improvements in detail"
     echo
-    render wiki
+    format wiki
 
     local contributors
-    contributors=$(contributors)
+    contributors=$(cl_contributors "$MILESTONE_NUMBER")
     if [ -n "$contributors" ]; then
         echo
         echo "#### contributors"
@@ -176,11 +110,11 @@ wiki_block() {
     fi
 }
 
-# $1: component (boot, concourse, manifest, bosh)
+# $1: extension id
 extension_block() {
     header
     local entries
-    entries=$(render "$1")
+    entries=$(format "$1")
     if [ -n "$entries" ]; then
         echo "#### all fixes and improvements in detail"
         echo
@@ -190,21 +124,19 @@ extension_block() {
     fi
 }
 
-EXTENSIONS=("boot:vscode-spring-boot" "concourse:vscode-concourse" "manifest:vscode-manifest-yaml" "bosh:vscode-bosh")
-
 if [ -n "$OUT_DIR" ]; then
     mkdir -p "$OUT_DIR"
     wiki_block > "$OUT_DIR/wiki.md"
     for ext in "${EXTENSIONS[@]}"; do
-        extension_block "${ext%%:*}" > "$OUT_DIR/${ext#*:}.md"
+        extension_block "$ext" > "$OUT_DIR/$ext.md"
     done
     echo "Changelog files written to $OUT_DIR" >&2
 else
     wiki_block
     for ext in "${EXTENSIONS[@]}"; do
         echo
-        echo "# ===== vscode-extensions/${ext#*:}/CHANGELOG.md ====="
+        echo "# ===== vscode-extensions/$ext/CHANGELOG.md ====="
         echo
-        extension_block "${ext%%:*}"
+        extension_block "$ext"
     done
 fi

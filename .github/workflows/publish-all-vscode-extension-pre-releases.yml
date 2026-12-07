@@ -2,6 +2,12 @@ name: Pre-Release - Publish VSCode Extensions
 
 on:
   workflow_dispatch:
+    inputs:
+      milestone:
+        description: GitHub milestone of the upcoming release, e.g. 5.5.0.RELEASE (default - the open *.RELEASE milestone with the earliest due date)
+        required: false
+        default: ''
+        type: string
   schedule:
     - cron: "0 0 * * 2,4,6"
 
@@ -12,6 +18,7 @@ jobs:
     uses: ./.github/workflows/publish-vscode-extension-pre-release.yml
     with:
       extension-name: vscode-spring-boot
+      milestone: ${{ inputs.milestone }}
     secrets: inherit
 
   vscode-concourse:
@@ -20,6 +27,7 @@ jobs:
     uses: ./.github/workflows/publish-vscode-extension-pre-release.yml
     with:
       extension-name: vscode-concourse
+      milestone: ${{ inputs.milestone }}
     secrets: inherit
 
   vscode-manifest-yaml:
@@ -28,6 +36,7 @@ jobs:
     uses: ./.github/workflows/publish-vscode-extension-pre-release.yml
     with:
       extension-name: vscode-manifest-yaml
+      milestone: ${{ inputs.milestone }}
     secrets: inherit
 
   vscode-bosh:
@@ -36,4 +45,5 @@ jobs:
     uses: ./.github/workflows/publish-vscode-extension-pre-release.yml
     with:
       extension-name: vscode-bosh
+      milestone: ${{ inputs.milestone }}
     secrets: inherit

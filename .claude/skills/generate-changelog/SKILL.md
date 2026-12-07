@@ -51,6 +51,26 @@ hint (on the development branch it is the upcoming release), but let the user co
    The script already leaves out issues closed as "not planned" or "duplicate" and issues labelled
    `dependencies`, `type: endgame`, `status: duplicate` etc.
 
+   How the entries come about: `.github/scripts/changelog.sh` holds the logic as `cl_*` functions (rules to edit
+   at the top of the file; `changelog.sh entries <milestone> | changelog.sh format <view>` shows the intermediate
+   JSON and the markdown on the command line):
+   - `cl_entries` returns the entries as JSON: the closed issues (not "not planned" / "duplicate", not labelled
+     `dependencies`, `type: endgame` etc.) plus merged pull requests that have no listed issue behind them (bots,
+     housekeeping and `GH-<n>` PRs of listed issues are left out; PRs that only change CI and build
+     configuration get the prefix `Infrastructure` and are in the wiki list only). The stderr line `entries: N
+     issues, M pull requests without issue` shows the numbers.
+   - Pull requests, and issues without any `for:` label (through the PR that fixed them), get labels inferred from
+     the changed files (`PATH_LABELS`): `agent-plugins/` / `.agents/` = `for: agent`, `eclipse-language-servers/`
+     / `eclipse-extensions/` = `for: eclipse` and `vscode-extensions/` = `for: vscode` (the last two only if the
+     change doesn't also touch `headless-services/`, then it is a plain Spring Boot change), the concourse,
+     manifest-yaml and bosh extension folders = their `theme:` labels. stderr lists the issues whose labels were
+     inferred.
+   - `cl_format <view>` filters the entries for the wiki or one extension and derives the prefixes from the
+     labels. The `vscode-spring-boot` list has the Spring Boot entries labelled `for: vscode` plus those without
+     any `for:` label, but not the Eclipse-only or agent-only ones.
+   The same functions produce the pre-release changelogs (`generate-prerelease-changelog.sh <extension>
+   <milestone>`).
+
 2. **Read `wiki.md` and `vscode-spring-boot.md`.** `wiki.md` has: header (date, release, language servers
    version), `#### important highlights` containing `* TODO`, optionally `#### updates to the Spring Tools
    for Eclipse distribution`, `#### all fixes and improvements in detail` with one list, and optionally
@@ -73,6 +93,8 @@ hint (on the development branch it is the upcoming release), but let the user co
    ```bash
    gh issue view <n> -R spring-projects/spring-tools --json title,state,stateReason,body,comments
    ```
+
+   (`gh pr view <n> ...` for the entries that link to `/pull/<n>`.)
 
    Don't claim something the issue doesn't support. Typical traps: "bring back X" that was closed
    because X will not come back, an issue that only tracks a problem which was fixed upstream (e.g. in

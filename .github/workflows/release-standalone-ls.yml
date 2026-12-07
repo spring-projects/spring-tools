@@ -2,19 +2,7 @@ name: Release Standalone LS
 
 on:
   workflow_dispatch:
-    inputs:
-      dist:
-        description: Release distribution (release only)
-        required: false
-        type: string
-        default: release
   workflow_call:
-    inputs:
-      dist:
-        description: Release distribution (release only)
-        required: false
-        type: string
-        default: release
 
 permissions:
   contents: write
@@ -32,14 +20,6 @@ jobs:
     runs-on: ubuntu-latest
     name: Build Standalone LS Release
     steps:
-      - name: Validate release distribution
-        env:
-          DIST: ${{ inputs.dist }}
-        run: |
-          if [[ "$DIST" != release ]]; then
-            echo "::error::This workflow accepts only release. Use snapshot-standalone-ls.yml for snapshots."
-            exit 1
-          fi
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # 7.0.1
       - name: Set up JDK 25
@@ -50,7 +30,7 @@ jobs:
       - name: Build and Package
         id: build-jar
         run: |
-          ./.github/scripts/build-standalone-ls.sh release
+          ${{ github.workspace }}/.github/scripts/build-standalone-ls.sh release
           ls ./standalone-ls-dist
       - name: Upload Standalone JAR
         id: upload-release
@@ -61,10 +41,10 @@ jobs:
 
           s3_path=release/language-server/spring-boot/$base_version
           echo "S3 path: ${s3_path}"
-          aws s3 rm "s3://$AWS_S3_BUCKET/$s3_path/" --recursive
-          aws s3 cp "./standalone-ls-dist/$jar_file" "s3://$AWS_S3_BUCKET/$s3_path/$jar_file" --no-progress
-          aws s3 cp "./standalone-ls-dist/$sha_file" "s3://$AWS_S3_BUCKET/$s3_path/$sha_file" --no-progress
-          echo "version=$base_version" >> "$GITHUB_OUTPUT"
+          aws s3 rm s3://$AWS_S3_BUCKET/$s3_path/ --recursive
+          aws s3 cp ./standalone-ls-dist/$jar_file s3://$AWS_S3_BUCKET/$s3_path/$jar_file --no-progress
+          aws s3 cp ./standalone-ls-dist/$sha_file s3://$AWS_S3_BUCKET/$s3_path/$sha_file --no-progress
+          echo "version=$base_version" >> $GITHUB_OUTPUT
       - name: Create and Push Tag
         id: create-tag
         run: |
@@ -72,18 +52,10 @@ jobs:
           tag="v${version}"
           git tag "$tag"
           git push origin "$tag"
-          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> $GITHUB_OUTPUT
       - name: Update Marketplace JSON
         run: |
-          marketplace_key="${AWS_S3_BUCKET#*/}/release/claude-plugins/marketplace.json"
-          if ! download_error=$(aws s3api get-object --bucket "${AWS_S3_BUCKET%%/*}" \
-              --key "$marketplace_key" ./marketplace.json 2>&1 >/dev/null); then
-            if [[ "$download_error" != *'(NoSuchKey) when calling the GetObject operation'* ]]; then
-              printf '%s\n' "$download_error" >&2
-              exit 1
-            fi
-            echo '{"name": "spring-tools-marketplace", "description": "Spring Tools Claude Code plugins.", "owner": {"name": "Spring Tools"}, "plugins": []}' > ./marketplace.json
-          fi
+          aws s3 cp s3://$AWS_S3_BUCKET/release/claude-plugins/marketplace.json ./marketplace.json || echo '{"name": "spring-tools-marketplace", "description": "Spring Tools Claude Code plugins.", "owner": {"name": "Spring Tools"}, "plugins": []}' > ./marketplace.json
           
           version="${{ steps.upload-release.outputs.version }}"
           ref="${{ steps.create-tag.outputs.tag }}"
@@ -113,4 +85,4 @@ jobs:
           mv "$tmp" ./marketplace.json
              
           cat ./marketplace.json
-          aws s3 cp ./marketplace.json "s3://$AWS_S3_BUCKET/release/claude-plugins/marketplace.json" --no-progress
+          aws s3 cp ./marketplace.json s3://$AWS_S3_BUCKET/release/claude-plugins/marketplace.json --no-progress

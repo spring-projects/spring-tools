@@ -11,7 +11,10 @@
 package org.springframework.ide.vscode.boot.app;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -156,25 +159,17 @@ class StandaloneSettingsLoaderTest {
 	// -----------------------------------------------------------------------
 
 	@Test
-	void noProjectDirProperty_usesStandaloneDefaults() {
+	void noProjectDirProperty_doesNotFireConfigChange() {
 		standaloneProperties.setProjectDir(null);
 		new StandaloneSettingsLoader(settingsStore, standaloneProperties).afterSingletonsInstantiated();
-		assertThat(modulithTrackingEnabled()).isTrue();
+		verify(settingsStore, never()).update(any());
 	}
 
 	@Test
-	void noSettingsFiles_firesWithStandaloneDefaults() {
+	void noSettingsFiles_doesNotFireConfigChange() {
 		standaloneProperties.setProjectDir(projectDir.toString());
 		new StandaloneSettingsLoader(settingsStore, standaloneProperties).afterSingletonsInstantiated();
-		assertThat(modulithTrackingEnabled()).isTrue();
-	}
-
-	@Test
-	void modulithTrackingCanBeDisabled() throws IOException {
-		standaloneProperties.setProjectDir(projectDir.toString());
-		writeClaudeFile("spring-tools.properties", "boot-java.modulith-project-tracking=false\n");
-		new StandaloneSettingsLoader(settingsStore, standaloneProperties).afterSingletonsInstantiated();
-		assertThat(modulithTrackingEnabled()).isFalse();
+		verify(settingsStore, never()).update(any());
 	}
 
 	@Test
@@ -264,28 +259,24 @@ class StandaloneSettingsLoaderTest {
 	}
 
 	@Test
-	void invalidJsonFile_firesWithStandaloneDefaults() throws IOException {
+	void invalidJsonFile_doesNotFireConfigChange() throws IOException {
 		standaloneProperties.setProjectDir(projectDir.toString());
 		writeClaudeFile("spring-tools.json", "not { valid } json");
 		new StandaloneSettingsLoader(settingsStore, standaloneProperties).afterSingletonsInstantiated();
-		assertThat(modulithTrackingEnabled()).isTrue();
+		verify(settingsStore, never()).update(any());
 	}
 
 	@Test
-	void jsonFileWithNonObjectTopLevel_firesWithStandaloneDefaults() throws IOException {
+	void jsonFileWithNonObjectTopLevel_doesNotFireConfigChange() throws IOException {
 		standaloneProperties.setProjectDir(projectDir.toString());
 		writeClaudeFile("spring-tools.json", "[1, 2, 3]");
 		new StandaloneSettingsLoader(settingsStore, standaloneProperties).afterSingletonsInstantiated();
-		assertThat(modulithTrackingEnabled()).isTrue();
+		verify(settingsStore, never()).update(any());
 	}
 
 	// -----------------------------------------------------------------------
 	// helpers
 	// -----------------------------------------------------------------------
-
-	private boolean modulithTrackingEnabled() {
-		return captureSettings().getAsJsonObject("boot-java").get("modulith-project-tracking").getAsBoolean();
-	}
 
 	private void writeClaudeFile(String filename, String content) throws IOException {
 		Path claudeDir = projectDir.resolve(".claude");

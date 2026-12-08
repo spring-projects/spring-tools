@@ -98,7 +98,7 @@ public class BootJavaConfig implements InitializingBean {
 
 	public boolean isModulithAutoProjectTrackingEnabled() {
 		Boolean enabled = settings.getBoolean("boot-java", "modulith-project-tracking");
-		return enabled != null && enabled.booleanValue();
+		return enabled == null || enabled.booleanValue();
 	}
 	
 	public boolean isCronInlayHintsEnabled() {
@@ -186,7 +186,7 @@ public class BootJavaConfig implements InitializingBean {
 	
 	public boolean isJavaSourceReconcileEnabled() {
 		Boolean enabled = getRawSettings().getBoolean("boot-java", "java", "reconcilers");
-		return enabled == null ? true : enabled.booleanValue();
+		return enabled == null || enabled.booleanValue();
 	}
 	
 	public String getSpringIOApiUrl() {

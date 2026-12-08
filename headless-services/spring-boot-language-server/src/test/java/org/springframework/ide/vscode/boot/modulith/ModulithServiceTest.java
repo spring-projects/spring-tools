@@ -12,6 +12,8 @@ package org.springframework.ide.vscode.boot.modulith;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import java.time.Duration;
 import java.util.List;
@@ -28,6 +30,8 @@ import org.springframework.context.annotation.Import;
 import org.springframework.ide.vscode.boot.app.SpringSymbolIndex;
 import org.springframework.ide.vscode.boot.bootiful.BootLanguageServerTest;
 import org.springframework.ide.vscode.boot.bootiful.IndexerTestConf;
+import org.springframework.ide.vscode.commons.java.IClasspath;
+import org.springframework.ide.vscode.commons.java.IJavaProject;
 import org.springframework.ide.vscode.commons.maven.java.MavenJavaProject;
 import org.springframework.ide.vscode.project.harness.BootLanguageServerHarness;
 import org.springframework.ide.vscode.project.harness.ProjectsHarness;
@@ -69,6 +73,24 @@ public class ModulithServiceTest {
 		jp = null;
 	}
 	
+	@Test
+	void missingClassFilesCanBeReportedWithoutAnLspClient() throws Exception {
+		IJavaProject unbuilt = mock(IJavaProject.class);
+		when(unbuilt.getElementName()).thenReturn(jp.getElementName());
+		when(unbuilt.getLocationUri()).thenReturn(jp.getLocationUri());
+		when(unbuilt.getClasspath()).thenReturn(mock(IClasspath.class));
+
+		var server = harness.getServer();
+		var client = server.getClient();
+		server.connect(null);
+		try {
+			assertTrue(modulithService.requestMetadata(unbuilt, Duration.ZERO).get(10, TimeUnit.SECONDS));
+			assertEquals(ModulithMetadataProblem.noClassFiles(), modulithService.getProblem(unbuilt));
+		} finally {
+			server.connect(client);
+		}
+	}
+
     @Test
     void sanityTest() throws Exception {
     	assertTrue(modulithService.requestMetadata(jp, Duration.ZERO).get());

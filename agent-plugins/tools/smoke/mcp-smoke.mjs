@@ -26,6 +26,7 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { startMcpStdioClient } from '../lib/mcp-stdio-client.mjs';
+import { checkRuntimeTools, collectMcpTools } from '../lib/plugin-config.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(here, '..', '..', '..');
@@ -124,10 +125,8 @@ try {
     const tools = await request('tools/list', {});
     const names = (tools.result?.tools ?? []).map((t) => t.name).sort();
     console.log(`tools (${names.length}): ${names.join(', ')}`);
-    for (const name of ['getProjectList', 'getProjectDiagnostics', 'getSpringBootVersion', 'fileChanged', 'fileDeleted', 'refreshWorkspace']) {
-        check(names.includes(name), `tool '${name}' advertised`);
-    }
-    check(names.length >= 26, `the full tool inventory is advertised (${names.length} tools)`);
+    const inventoryErrors = checkRuntimeTools(collectMcpTools(repoRoot), names);
+    check(inventoryErrors.length === 0, ['runtime tool names match the language server sources', ...inventoryErrors].join('\n'));
     const undocumented = (tools.result?.tools ?? []).filter((t) => !t.description || t.description.trim().length < 20).map((t) => t.name);
     check(undocumented.length === 0, `every tool carries a description${undocumented.length ? ` (missing: ${undocumented.join(', ')})` : ''}`);
     const fileChanged = tools.result.tools.find((t) => t.name === 'fileChanged');

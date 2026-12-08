@@ -99,15 +99,13 @@ stateDiagram-v2
 The `spring-tools` [agent plugin](agent-plugins/spring-tools/README.md) downloads
 and launches the standalone Spring Boot language server (Jandex-based, no JDT LS)
 as an MCP server for Claude Code, GitHub Copilot CLI, Codex, and OpenCode.
-Its release process is different from the other
-two tracks: there is no RC/staging step — the release workflow builds *and*
-publishes atomically in one shot, so verification has to happen locally
-*before* that workflow is dispatched.
+The release workflow builds and publishes the plugin in one workflow run.
+Complete local verification before dispatching it.
 
 | # | Step | Workflow | Key inputs |
 |---|------|----------|------------|
 | 1 | Test locally | — manual | Run [`agent-plugins/update-local-jars.sh`](agent-plugins/update-local-jars.sh) to build the standalone LS jar from the current `headless-services` snapshot and drop it into `spring-tools/language-server/`, then run the automated checks from the repository root — `npm install --prefix agent-plugins/tools`, `npm --prefix agent-plugins/tools run typecheck`, `node agent-plugins/tools/check-explanations.mjs --require-all --todo --links`, `node agent-plugins/tools/check-plugin-config.mjs`, `node --test 'agent-plugins/tools/test/*.test.mjs'` and the end-to-end `node agent-plugins/tools/smoke/mcp-smoke.mjs` (see the complete CI checks in [`agent-plugin-check.yml`](.github/workflows/agent-plugin-check.yml)), run the behavioral eval suite with a logged-in Claude Code (`cd agent-plugins/spring-tools && claude plugin eval . --no-publish`, or dispatch the `plugin-evals` job of that workflow) — and exercise the plugin through the local `spring-tools-local` marketplace ([`agent-plugins/.claude-plugin/marketplace.json`](agent-plugins/.claude-plugin/marketplace.json)) |
-| 2 | Release (build + publish) | [`release-standalone-ls.yml`](.github/workflows/release-standalone-ls.yml) | `dist: release` — builds the standalone LS jar, uploads it to the CDN, tags the repo `v<version>`, and updates the release marketplace's `marketplace.json` to point at that tag |
+| 2 | Release (build + publish) | [`release-standalone-ls.yml`](.github/workflows/release-standalone-ls.yml) | no inputs — builds the standalone LS jar, uploads it to the CDN, tags the repo `v<version>`, and updates the release marketplace's `marketplace.json` to point at that tag |
 
 (Nightly/on-demand snapshot builds of the plugin are handled separately by
 [`snapshot-standalone-ls.yml`](.github/workflows/snapshot-standalone-ls.yml)

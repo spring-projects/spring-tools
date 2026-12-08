@@ -39,7 +39,7 @@ When a new problem type is added to the language server, add a row to the matchi
 | Problem Type Code | Description | Quick Fix Implementation | Playbook |
 | :--- | :--- | :--- | :---: |
 | `JAVA_TYPE_NOT_SUPPORTED` | Type not supported as of Spring Boot 3 | *None* | ✅ |
-| `FACTORIES_KEY_NOT_SUPPORTED` | Spring factories key not supported (`META-INF/spring.factories`, reconciled for open documents and by `SpringIndexerConfigFiles` during indexing) | *None* | ✅ |
+| `FACTORIES_KEY_NOT_SUPPORTED` | Removed Spring factories keys (`EnableAutoConfiguration` on Boot 3+, and `org.springframework.boot.env.EnvironmentPostProcessor` on Boot 4.2+; reconciled for open documents and by `SpringIndexerConfigFiles` during indexing) | *None* | ✅ |
 | `MODULITH_TYPE_REF_VIOLATION` | Modulith restricted type reference | *None* | ✅ |
 | `MODULITH_APPLICATION_MODULE_LISTENER` | `@Async` + `@Transactional` + `@TransactionalEventListener` could use `@ApplicationModuleListener` | JDT Refactoring (`ApplicationModuleListenerReconciler` / `ApplicationModuleListenerRefactoring`) | ✅ |
 

@@ -323,7 +323,10 @@ public class ModulithService {
 	 * re-indexed, which is what clients reload on.
 	 */
 	private void notifyProblemChanged(IJavaProject project) {
-		server.getClient().indexUpdated(IndexUpdatedParams.of(project.getElementName()));
+		var client = server.getClient();
+		if (client != null) {
+			client.indexUpdated(IndexUpdatedParams.of(project.getElementName()));
+		}
 	}
 	
 	private AppModules removeFromCache(IJavaProject project) {

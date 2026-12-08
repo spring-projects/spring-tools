@@ -48,7 +48,7 @@ const crossHost = process.argv.includes('--cross-host');
 const errors = [];
 const tools = collectMcpTools(repoRoot);
 if (tools.size === 0) {
-    errors.push('no @Tool methods found in the language server sources');
+    errors.push('no @McpTool or @Tool methods found in the language server sources');
 }
 
 const hooks = JSON.parse(readFileSync(join(pluginDir, 'hooks', 'hooks.json'), 'utf8'));

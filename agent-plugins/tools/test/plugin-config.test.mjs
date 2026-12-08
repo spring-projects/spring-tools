@@ -38,6 +38,7 @@ import {
     checkManifest,
     checkOpenCodeAgent,
     checkOpenCodeConfig,
+    checkRuntimeTools,
     checkSkill,
     collectMcpTools,
     parseAllowedTools,
@@ -65,6 +66,17 @@ test('the language server exposes the MCP tools the plugin relies on', () => {
     }
     assert.deepEqual(tools.get('fileChanged'), ['filePath']);
     assert.deepEqual(tools.get('getProjectDiagnostics'), ['projectName']);
+});
+
+test('runtime MCP parity detects a substituted tool even when the tool count matches', () => {
+    const names = [...tools.keys()];
+    assert.deepEqual(checkRuntimeTools(tools, names), []);
+    const removed = names.pop();
+    names.push('unknownTool');
+    assert.deepEqual(checkRuntimeTools(tools, names), [
+        `missing MCP tool: ${removed}`,
+        'unexpected MCP tool: unknownTool',
+    ]);
 });
 
 test('hooks.json only calls existing MCP tools through the plugin-scoped server with matching parameters', () => {

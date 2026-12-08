@@ -49,6 +49,7 @@
 * _(Spring Boot)_ put the API version into the version path segment of live request mapping URLs [#2071](https://github.com/spring-projects/spring-tools/pull/2071)
 * _(Spring Boot)_ Adopt the vscode-gradle changes [#2057](https://github.com/spring-projects/spring-tools/pull/2057)
 * _(Spring Boot)_ AOT Refresh support for Gradle projects [#2023](https://github.com/spring-projects/spring-tools/pull/2023)
+* _(Spring Boot)_ Improve agent plugin diagnostics and release reliability [#2126](https://github.com/spring-projects/spring-tools/pull/2126)
 
 ## 2026-09-09 (language servers version 2.4.1)
 

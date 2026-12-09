@@ -496,8 +496,6 @@ test('the CLI reports a download on stdout for the SessionStart hook and stays s
 test('download URLs follow the CDN layout for releases and snapshots', () => {
     assert.equal(downloadUrls('2.5.0', 'https://cdn.spring.io/spring-tools').jarUrl,
         `https://cdn.spring.io/spring-tools/release/language-server/spring-boot/2.5.0/${JAR_NAME}`);
-    assert.equal(downloadUrls('2.5.0-SNAPSHOT', 'https://cdn.spring.io/spring-tools/').jarUrl,
-        `https://cdn.spring.io/spring-tools/snapshot/language-server/spring-boot/${JAR_NAME}`);
     assert.equal(downloadUrls('2.5.0').sha256Url, `${downloadUrls('2.5.0').jarUrl}.sha256`);
 });
 

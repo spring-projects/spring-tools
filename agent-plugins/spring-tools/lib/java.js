@@ -14,7 +14,7 @@
 const path = require('path');
 const { spawnSync } = require('child_process');
 
-const MIN_JAVA_MAJOR = 21;
+const MIN_JAVA_MAJOR = 25;
 
 /** @typedef {{java: string, source: string}} JavaCandidate */
 /** @typedef {JavaCandidate & {major: number | null, error: string | undefined}} JavaAttempt */

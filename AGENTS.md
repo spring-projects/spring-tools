@@ -50,7 +50,7 @@ cd headless-services
 ```
 
 - Aggregator: `headless-services/pom.xml`; commons parent: `headless-services/commons/pom.xml`.
-- Source/target compatibility is Java 21; CI uses JDK 25.
+- Source/target compatibility is Java 25; CI uses JDK 25.
 - Main entry point: `org.springframework.ide.vscode.boot.app.BootLanguageServerBootApp`.
 
 ### Eclipse (Tycho/Maven)
@@ -110,7 +110,7 @@ node agent-plugins/tools/sync-agent-adapters.mjs --check
 node agent-plugins/tools/check-eval-runners.mjs --runners --docs --workflow
 ```
 
-After changing installer/launcher code, hooks, or the standalone LS, rebuild the JAR and run `node agent-plugins/tools/smoke/mcp-smoke.mjs` with Java 21+.
+After changing installer/launcher code, hooks, or the standalone LS, rebuild the JAR and run `node agent-plugins/tools/smoke/mcp-smoke.mjs` with Java 25+.
 
 ## Language Server Notes
 

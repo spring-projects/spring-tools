@@ -94,7 +94,7 @@ async function start() {
 
     const picked = pickJava(javaCandidates());
     if (!picked.java) {
-        throw new Error(`No Java ${MIN_JAVA_MAJOR}+ runtime found. Tried: ${describeTried(picked.tried)}. Install a JDK 21 or newer and put it on PATH, or point JAVA_HOME or SPRING_TOOLS_JAVA at it.`);
+        throw new Error(`No Java ${MIN_JAVA_MAJOR}+ runtime found. Tried: ${describeTried(picked.tried)}. Install a JDK ${MIN_JAVA_MAJOR} or newer and put it on PATH, or point JAVA_HOME or SPRING_TOOLS_JAVA at it.`);
     }
     log(`Using Java ${picked.major} from ${picked.java} (${picked.source})`);
 

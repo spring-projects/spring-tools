@@ -12,7 +12,7 @@
 // Starts the standalone Spring Boot language server as an MCP stdio server for Claude Code,
 // GitHub Copilot CLI, Codex and OpenCode.
 // Environment (all optional):
-//   SPRING_TOOLS_JAVA        java executable to use (else $JAVA_HOME/bin/java, else java on PATH; first with Java 21+ wins)
+//   SPRING_TOOLS_JAVA        java executable to use (else $JAVA_HOME/bin/java, else java on PATH; first with a supported Java version wins)
 //   SPRING_TOOLS_JAVA_OPTS   extra JVM options, e.g. "-Xmx2g" (appended after the defaults, so they override them)
 //   SPRING_TOOLS_LS_JAR      path to a local language server JAR to run instead of the downloaded one
 //   SPRING_TOOLS_LS_WATCH    "false" disables the built-in file watcher; use hooks or explicit change tools to update the index

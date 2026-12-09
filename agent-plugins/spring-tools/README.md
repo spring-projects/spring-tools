@@ -8,7 +8,7 @@ Other Agent Plugins-compatible hosts can reuse `plugin.json`, `mcp.json`, and `s
 
 ## Requirements
 
-- Java 21+ — found via `SPRING_TOOLS_JAVA`, then `$JAVA_HOME/bin/java`, then `java` on `PATH` (the first candidate that reports Java 21 or newer is used)
+- Java 25+ — found via `SPRING_TOOLS_JAVA`, then `$JAVA_HOME/bin/java`, then `java` on `PATH` (the first candidate that reports the minimum version or newer is used)
 - Node.js 22+ on `PATH` — used by the installer, launcher and MCP configuration
 - Maven or Gradle projects in your workspace
 - Claude Code, GitHub Copilot CLI 1.0.83+, Codex CLI, or OpenCode
@@ -178,7 +178,7 @@ SPRING_TOOLS_LS_JAR = "/absolute/path/to/spring-tools/agent-plugins/spring-tools
 
 A source-build fallback also needs `SPRING_TOOLS_SOURCE_DIR` in the same `env`, pointing at the Spring Tools checkout; building ahead of time avoids doing a Maven build during the MCP startup timeout.
 
-Codex supports explicit `env`, forwarded `env_vars`, and `cwd` for configured stdio servers; see the [Codex MCP documentation](https://developers.openai.com/codex/mcp/). Do not rely on exporting `SPRING_TOOLS_*` only in the parent shell: the host may filter those variables. The launcher refuses to index its cache directory and requires an explicit project path when detection fails. Configure `SPRING_TOOLS_JAVA` in the server's `env` as well if Java 21+ is not on its `PATH`.
+Codex supports explicit `env`, forwarded `env_vars`, and `cwd` for configured stdio servers; see the [Codex MCP documentation](https://developers.openai.com/codex/mcp/). Do not rely on exporting `SPRING_TOOLS_*` only in the parent shell: the host may filter those variables. The launcher refuses to index its cache directory and requires an explicit project path when detection fails. Configure `SPRING_TOOLS_JAVA` in the server's `env` as well if a supported Java is not on its `PATH`.
 
 ## OpenCode
 
@@ -315,7 +315,7 @@ The language server keeps its index current in two ways. It **watches** the work
 - **Codex reports `connection closed: initialize response`** — inspect the MCP server stderr for the underlying launcher error. HTTP 404 for the JAR's `.sha256` means the required artifact is unavailable; use a local JAR for an unpublished checkout as described in [Codex MCP workspace configuration](#codex-mcp-workspace-configuration). `No Spring Tools source checkout found` means the cached plugin cannot build a fallback without `SPRING_TOOLS_SOURCE_DIR`. An undetected workspace needs `SPRING_TOOLS_PROJECT_DIR` in the server environment.
 
 - **`spring-tools-mcp` shows as failed in `/mcp`** — on the very first start the ~100 MB JAR has to be downloaded; if that takes longer than Claude Code's MCP startup timeout the server is marked failed. Reconnect it from `/mcp` (the download continues/completes in the background) or start Claude Code again; raise `MCP_TIMEOUT` on slow connections.
-- **`No Java 21+ runtime found`** on stderr — the launcher lists every candidate it tried with the version it found. Install a JDK 21+ and expose it via `PATH`, `JAVA_HOME` or `SPRING_TOOLS_JAVA`.
+- **`No Java <N>+ runtime found`** on stderr — the launcher lists every candidate it tried with the version it found. Install a JDK at or above the minimum version (see Requirements) and expose it via `PATH`, `JAVA_HOME` or `SPRING_TOOLS_JAVA`.
 - **`getProjectList` is empty** — the Maven/Gradle model is still resolving (up to a couple of minutes on a cold dependency cache); the `validate` skill retries. Use the `project-info` skill to check it; if a project still doesn't appear (for example it lives outside the host's workspace), use the `refresh` skill. In Claude Code, the corresponding commands are `/spring-tools:project-info`, `/add-dir`, and `/spring-tools:refresh`.
 - **Changes made outside the agent aren't picked up** — the watcher logs `file watcher started for <dir>` in `boot-ls.log`; if it logs `not started` instead (too many directories, unsupported file system, `SPRING_TOOLS_LS_WATCH=false`), use the `refresh` skill after external changes. Claude Code's shortcut is `/spring-tools:refresh`.
 - **Download blocked by a corporate proxy** — set `HTTPS_PROXY`; the installer only downloads from `cdn.spring.io` over HTTPS and verifies the SHA-256 published next to the JAR. If download fails and a Spring Tools source checkout is available, the installer builds the standalone server with its Maven wrapper. For an installed plugin, set `SPRING_TOOLS_SOURCE_DIR` to the repository root; otherwise download the JAR yourself and point `SPRING_TOOLS_LS_JAR` at it.
@@ -363,7 +363,7 @@ node --test --test-reporter=spec 'agent-plugins/tools/test/*.test.mjs'
 
 # end-to-end: start launcher.js over MCP stdio like Claude Code does, index a sample project, exercise the
 # diagnostics/bean/endpoint/structure tools, edit files with and without notifying the server (file watcher),
-# create a project after startup and verify it is discovered (needs the JAR + Java 21+)
+# create a project after startup and verify it is discovered (needs the JAR + a supported Java runtime)
 node agent-plugins/tools/smoke/mcp-smoke.mjs
 ```
 
@@ -395,7 +395,7 @@ node agent-plugins/tools/evals/run-with-opencode.mjs
 node agent-plugins/tools/evals/run-with-opencode.mjs --case validate-finds-spring-problems --model <model>
 ```
 
-All runners accept `--case`, `--model` and `--keep` where the host supports them; Codex and OpenCode also accept `--judge-model`, while the Claude runner has its own `--runs`, `--ablation`, `--threshold` and `--max-cost-usd` options. For the smallest live connectivity check, use `--case mcp-smoke`: it calls `getProjectList` once and has no LLM rubric. Re-record the mocks after the language server's tools or the fixture project changed (needs the JAR + Java 21+):
+All runners accept `--case`, `--model` and `--keep` where the host supports them; Codex and OpenCode also accept `--judge-model`, while the Claude runner has its own `--runs`, `--ablation`, `--threshold` and `--max-cost-usd` options. For the smallest live connectivity check, use `--case mcp-smoke`: it calls `getProjectList` once and has no LLM rubric. Re-record the mocks after the language server's tools or the fixture project changed (needs the JAR + a supported Java runtime):
 
 ```bash
 node agent-plugins/tools/evals/record-mocks.mjs
@@ -430,7 +430,7 @@ spring-tools/
 │   ├── download.js          # Checksum-verified downloads, redirects and HTTP proxy handling
 │   ├── install-lock.js      # Installer locking and stale partial-download cleanup
 │   ├── installer.js         # Plugin/version paths, installation and source-build fallback
-│   ├── java.js              # Java 21+ discovery and JVM option parsing
+│   ├── java.js              # Java discovery and JVM option parsing
 │   ├── project-directory.js # Persistent data and workspace directory resolution
 │   └── server.js            # JVM arguments, server instructions and process lifecycle
 ├── hooks/
@@ -459,7 +459,7 @@ The sibling directory `agent-plugins/tools/` (not part of the published plugin) 
 
 ## How it works
 
-The agent parses the MCP configuration of the plugin at startup (`.claude-plugin/plugin.json` in Claude Code, portable `mcp.json` in Copilot CLI and Codex, or the OpenCode fragment). This triggers `launcher.js`, which selects a Java 21+ runtime and checks if the heavy Java JAR is downloaded. If not, it downloads it from Spring's CDN (`install.js`, SHA-256 verified, written atomically; normally a session-start hook has already done this). Then it boots the standalone Spring Tools Language Server, instructing it to expose its MCP tools over `stdio` and passing server instructions that tell the agent which tools to start with and where the explanation playbooks live.
+The agent parses the MCP configuration of the plugin at startup (`.claude-plugin/plugin.json` in Claude Code, portable `mcp.json` in Copilot CLI and Codex, or the OpenCode fragment). This triggers `launcher.js`, which selects a supported Java runtime and checks if the heavy Java JAR is downloaded. If not, it downloads it from Spring's CDN (`install.js`, SHA-256 verified, written atomically; normally a session-start hook has already done this). Then it boots the standalone Spring Tools Language Server, instructing it to expose its MCP tools over `stdio` and passing server instructions that tell the agent which tools to start with and where the explanation playbooks live.
 
 The directory the server indexes is resolved in this order: `SPRING_TOOLS_PROJECT_DIR`, then `CLAUDE_PROJECT_DIR` (Claude Code), then the workspace Copilot records for the session in `~/.copilot/session-state/<session>/workspace.yaml`, then `PWD`, then the working directory the MCP server was started in. An invalid explicit override is an error. If none of the detected paths identifies a directory outside the plugin root, the launcher stops with configuration instructions. The chosen directory and its source are logged. The server watches that directory for changes unless `SPRING_TOOLS_LS_WATCH=false`. Logs go to `SPRING_TOOLS_DATA_DIR`, the host's plugin-data directory, or `~/.spring-tools/data`.
 

@@ -28,6 +28,7 @@ const pluginRoot = join(here, '..', '..', 'spring-tools');
 const launcher = require(join(pluginRoot, 'launcher.js'));
 const { defaultInstallDir, pluginVersion } = require(join(pluginRoot, 'install.js'));
 const { MIN_JAVA_MAJOR, SERVER_INSTRUCTIONS, serverInstructions, parseJavaMajor, javaCandidates, pickJava, splitOpts, watchEnabled, buildJavaArgs, resolveProjectDir, resolveDataDir } = launcher;
+const TOO_OLD_JAVA_MAJOR = MIN_JAVA_MAJOR - 1;
 
 test('parses the major version from java -version output of old and new JDKs', () => {
     assert.equal(parseJavaMajor('openjdk version "21.0.2" 2024-01-16\nOpenJDK Runtime Environment'), 21);
@@ -60,33 +61,33 @@ test('installer and launcher share data-directory precedence and versioned JAR p
 });
 
 test('candidates are tried most specific first: SPRING_TOOLS_JAVA, JAVA_HOME, then PATH', () => {
-    const all = javaCandidates({ SPRING_TOOLS_JAVA: '/opt/jdk/bin/java', JAVA_HOME: '/usr/lib/jvm/17' }, 'linux');
+    const all = javaCandidates({ SPRING_TOOLS_JAVA: '/opt/jdk/bin/java', JAVA_HOME: '/usr/lib/jvm/jdk' }, 'linux');
     assert.deepEqual(all.map((c) => c.source), ['SPRING_TOOLS_JAVA', 'JAVA_HOME', 'PATH']);
-    assert.equal(all[1].java, join('/usr/lib/jvm/17', 'bin', 'java'));
+    assert.equal(all[1].java, join('/usr/lib/jvm/jdk', 'bin', 'java'));
     assert.deepEqual(javaCandidates({}, 'linux').map((c) => c.java), ['java']);
     assert.ok(javaCandidates({ JAVA_HOME: 'C:\\jdk' }, 'win32')[0].java.endsWith('java.exe'));
 });
 
-test('picks the first candidate that is Java 21 or newer and skips older or broken ones', () => {
+test('picks the first candidate that meets the minimum Java version and skips older or broken ones', () => {
     const javaHome = javaCandidates({ JAVA_HOME: '/old' }, process.platform)[0].java;
-    const versions = { [javaHome]: 'openjdk version "17.0.10"', java: 'openjdk version "21.0.2"', '/new/bin/java': 'openjdk version "25"' };
+    const versions = { [javaHome]: `openjdk version "${TOO_OLD_JAVA_MAJOR}.0.10"`, java: `openjdk version "${MIN_JAVA_MAJOR}.0.1"`, '/new/bin/java': `openjdk version "${MIN_JAVA_MAJOR + 1}"` };
     const probe = (java) => (java in versions ? { output: versions[java] } : { output: '', error: 'ENOENT' });
     const picked = pickJava(javaCandidates({ JAVA_HOME: '/old', SPRING_TOOLS_JAVA: '/missing/java' }, process.platform), probe);
     assert.equal(picked.java, 'java');
-    assert.equal(picked.major, 21);
+    assert.equal(picked.major, MIN_JAVA_MAJOR);
     assert.deepEqual(picked.tried.map((t) => [t.source, t.major, t.error ?? null]), [
         ['SPRING_TOOLS_JAVA', null, 'ENOENT'],
-        ['JAVA_HOME', 17, null],
-        ['PATH', 21, null],
+        ['JAVA_HOME', TOO_OLD_JAVA_MAJOR, null],
+        ['PATH', MIN_JAVA_MAJOR, null],
     ]);
-    assert.equal(pickJava(javaCandidates({ SPRING_TOOLS_JAVA: '/new/bin/java' }, 'linux'), probe).major, 25);
+    assert.equal(pickJava(javaCandidates({ SPRING_TOOLS_JAVA: '/new/bin/java' }, 'linux'), probe).major, MIN_JAVA_MAJOR + 1);
 });
 
 test('negative control: no usable Java yields no pick but a full record of what was tried', () => {
-    const picked = pickJava(javaCandidates({ JAVA_HOME: '/old' }, 'linux'), () => ({ output: 'openjdk version "17.0.1"' }));
+    const picked = pickJava(javaCandidates({ JAVA_HOME: '/old' }, 'linux'), () => ({ output: `openjdk version "${TOO_OLD_JAVA_MAJOR}.0.1"` }));
     assert.equal(picked.java, null);
     assert.equal(picked.tried.length, 2);
-    assert.ok(picked.tried.every((t) => t.major === 17 && t.major < MIN_JAVA_MAJOR));
+    assert.ok(picked.tried.every((t) => t.major === TOO_OLD_JAVA_MAJOR && t.major < MIN_JAVA_MAJOR));
 });
 
 test('splits SPRING_TOOLS_JAVA_OPTS like a shell would', () => {
@@ -225,7 +226,7 @@ test('Copilot workspace YAML decodes quoted cwd scalars, comments, escapes and C
     }
 });
 
-test('the launcher fails fast with an actionable message when no Java 21+ runtime is available', (t) => {
+test('the launcher fails fast with an actionable message when no supported Java runtime is available', (t) => {
     const emptyBin = mkdtempSync(join(tmpdir(), 'spring-tools-nojava-'));
     try {
         const result = spawnSync(process.execPath, [join(pluginRoot, 'launcher.js')], {
@@ -238,7 +239,7 @@ test('the launcher fails fast with an actionable message when no Java 21+ runtim
             return;
         }
         assert.equal(result.status, 1);
-        assert.match(result.stderr, /No Java 21\+ runtime found/);
+        assert.match(result.stderr, new RegExp(`No Java ${MIN_JAVA_MAJOR}\\+ runtime found`));
         assert.match(result.stderr, /JAVA_HOME or SPRING_TOOLS_JAVA/);
         assert.equal(result.stdout, '', 'stdout is the MCP channel and must stay silent');
     } finally {
@@ -260,7 +261,7 @@ test('launcher SIGHUP and SIGTERM both terminate the fake child JVM with SIGTERM
             writeFileSync(fakeJava, `#!/usr/bin/env node
 const fs = require('fs');
 if (process.argv.includes('-version')) {
-    console.error('openjdk version "21.0.2"');
+    console.error('openjdk version "${MIN_JAVA_MAJOR}.0.1"');
     process.exit(0);
 }
 fs.writeFileSync(process.env.FAKE_JAVA_READY, String(process.pid));

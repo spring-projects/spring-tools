@@ -16,7 +16,7 @@
 // tools/evals/mocks/spring-tools-mcp/<tool>.md plus the saved tools/list as _tools.json.
 // Workspace paths are rewritten to /workspace so the recordings are stable across machines.
 // Needs the language server JAR in the plugin (agent-plugins/update-local-jars.sh) or
-// SPRING_TOOLS_LS_JAR, a Java 21+ runtime and network access (spring.io, Maven Central).
+// SPRING_TOOLS_LS_JAR, a supported Java runtime (see MIN_JAVA_MAJOR in spring-tools/lib/java.js) and network access (spring.io, Maven Central).
 //
 //   node agent-plugins/tools/evals/record-mocks.mjs [--project-src <dir>]
 

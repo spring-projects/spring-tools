@@ -5,7 +5,7 @@ Bundle-SymbolicName: org.springframework.tooling.jdt.ls.commons;singleton:=true
 Bundle-Version: 5.6.0.qualifier
 Bundle-Vendor: Broadcom
 Automatic-Module-Name: org.springframework.tooling.jdt.ls.commons
-Bundle-RequiredExecutionEnvironment: JavaSE-21
+Bundle-RequiredExecutionEnvironment: JavaSE-25
 Require-Bundle: org.eclipse.core.runtime,
  org.eclipse.jdt.core,
  org.eclipse.core.resources,

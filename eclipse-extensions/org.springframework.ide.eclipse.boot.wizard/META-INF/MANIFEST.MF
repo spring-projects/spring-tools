@@ -3,7 +3,7 @@ Bundle-ManifestVersion: 2
 Bundle-Name: Boot UI Support
 Bundle-SymbolicName: org.springframework.ide.eclipse.boot.wizard;singleton:=true
 Bundle-Version: 5.6.0.qualifier
-Bundle-RequiredExecutionEnvironment: JavaSE-21
+Bundle-RequiredExecutionEnvironment: JavaSE-25
 Require-Bundle: org.eclipse.ui,
  org.springsource.ide.eclipse.commons.livexp;bundle-version="3.8.4",
  org.eclipse.core.resources,

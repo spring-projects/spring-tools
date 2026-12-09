@@ -6,6 +6,6 @@ Bundle-Version: 5.6.0.qualifier
 Bundle-Vendor: VMware
 Fragment-Host: org.springframework.ide.eclipse.xterm;bundle-version="4.8.2"
 Automatic-Module-Name: org.springframework.ide.eclipse.xterm.macosx.x86.64
-Bundle-RequiredExecutionEnvironment: JavaSE-21
+Bundle-RequiredExecutionEnvironment: JavaSE-25
 Eclipse-PlatformFilter: (& (osgi.ws=cocoa) (osgi.os=macosx) (|(osgi.arch=x86_64)(osgi.arch=ppc)))
 Eclipse-BundleShape: dir

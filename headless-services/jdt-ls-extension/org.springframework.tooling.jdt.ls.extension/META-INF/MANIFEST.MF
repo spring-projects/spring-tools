@@ -5,7 +5,7 @@ Bundle-Name: org.springframework.tooling.jdt.ls.extension
 Bundle-SymbolicName: org.springframework.tooling.jdt.ls.extension;singleton:=true
 Bundle-Version: 1.0.0.qualifier
 Bundle-Vendor: Broadcom
-Bundle-RequiredExecutionEnvironment: JavaSE-21
+Bundle-RequiredExecutionEnvironment: JavaSE-25
 Require-Bundle: org.eclipse.jdt.ls.core,
  org.eclipse.core.runtime,
  org.eclipse.jdt.core,

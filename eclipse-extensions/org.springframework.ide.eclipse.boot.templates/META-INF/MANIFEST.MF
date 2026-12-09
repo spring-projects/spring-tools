@@ -3,7 +3,7 @@ Bundle-ManifestVersion: 2
 Bundle-Name: Templates
 Bundle-SymbolicName: org.springframework.ide.eclipse.boot.templates;singleton:=true
 Bundle-Version: 5.6.0.qualifier
-Bundle-RequiredExecutionEnvironment: JavaSE-21
+Bundle-RequiredExecutionEnvironment: JavaSE-25
 Require-Bundle: org.eclipse.jdt.core,
  org.eclipse.text,
  org.eclipse.jdt.ui,

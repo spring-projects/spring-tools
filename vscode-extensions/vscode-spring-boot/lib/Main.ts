@@ -94,8 +94,8 @@ export async function activate(context: ExtensionContext): Promise<ExtensionAPI>
         vmArgs: specificVmArgs,
         checkjvm: (context: ExtensionContext, jvm: commons.JVM) => {
             const version = jvm.getMajorVersion();
-            if (version < 21) {
-                throw Error(`Spring Tools Language Server requires Java 21 or higher to be launched. Current Java version is ${version}`);
+            if (version < 25) {
+                throw Error(`Spring Tools Language Server requires Java 25 or higher to be launched. Current Java version is ${version}`);
             }
 
             const missingModules = jvm.getMissingJdkModules();

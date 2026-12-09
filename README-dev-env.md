@@ -2,7 +2,7 @@
 
 ## Build commands
 
-Run each block from the repository root. Java sources target Java 21; CI uses JDK 25.
+Run each block from the repository root. Java sources target Java 25; CI uses JDK 25.
 
 ### Java language servers
 

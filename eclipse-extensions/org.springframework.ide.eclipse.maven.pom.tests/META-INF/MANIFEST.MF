@@ -4,7 +4,7 @@ Bundle-Name: Maven POM Compare Tests
 Bundle-SymbolicName: org.springframework.ide.eclipse.maven.pom.tests
 Bundle-Version: 5.6.0.qualifier
 Automatic-Module-Name: org.springframework.ide.eclipse.maven.pom.tests
-Bundle-RequiredExecutionEnvironment: JavaSE-21
+Bundle-RequiredExecutionEnvironment: JavaSE-25
 Require-Bundle: org.junit,
  org.eclipse.text,
  org.springframework.ide.eclipse.maven.pom,

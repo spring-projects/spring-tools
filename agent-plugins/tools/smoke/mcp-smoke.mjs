@@ -13,7 +13,7 @@
 // End-to-end smoke test for the Claude Code plugin: drives launcher.js over MCP stdio exactly
 // the way Claude Code does, against a workspace that holds a copy of a Spring Boot test project.
 // Needs the language server JAR in the plugin (agent-plugins/update-local-jars.sh) or
-// SPRING_TOOLS_LS_JAR, and a Java 21+ runtime.
+// SPRING_TOOLS_LS_JAR, and a supported Java runtime (see MIN_JAVA_MAJOR in spring-tools/lib/java.js).
 //
 //   node agent-plugins/tools/smoke/mcp-smoke.mjs [--project-src <dir>] [--keep]
 //

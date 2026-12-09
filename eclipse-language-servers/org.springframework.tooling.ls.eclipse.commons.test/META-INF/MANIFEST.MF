@@ -4,7 +4,7 @@ Bundle-Name: Test
 Bundle-SymbolicName: org.springframework.tooling.ls.eclipse.commons.test
 Bundle-Version: 5.6.0.qualifier
 Automatic-Module-Name: org.springframework.tooling.ls.eclipse.commons.test
-Bundle-RequiredExecutionEnvironment: JavaSE-21
+Bundle-RequiredExecutionEnvironment: JavaSE-25
 Require-Bundle: org.junit,
  org.eclipse.core.runtime,
  org.eclipse.core.resources,

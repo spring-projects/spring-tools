@@ -4,7 +4,7 @@ Bundle-Name: Boot Dashboard integration with Xterm view
 Bundle-SymbolicName: org.springframework.ide.eclipse.boot.dash.xterm;singleton:=true
 Bundle-Version: 5.6.0.qualifier
 Automatic-Module-Name: org.springframework.ide.eclipse.boot.dash.xterm
-Bundle-RequiredExecutionEnvironment: JavaSE-21
+Bundle-RequiredExecutionEnvironment: JavaSE-25
 Require-Bundle: org.eclipse.core.runtime,
  org.eclipse.ui,
  org.springsource.ide.eclipse.commons.livexp,

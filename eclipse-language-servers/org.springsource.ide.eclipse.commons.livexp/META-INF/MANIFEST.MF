@@ -10,7 +10,7 @@ Require-Bundle: org.eclipse.jface,
  org.eclipse.ui.forms,
  org.eclipse.text
 Bundle-ActivationPolicy: lazy
-Bundle-RequiredExecutionEnvironment: JavaSE-21
+Bundle-RequiredExecutionEnvironment: JavaSE-25
 Bundle-Vendor: Broadcom
 Export-Package: org.springsource.ide.eclipse.commons.livexp.core;uses:="com.google.common.base",
  org.springsource.ide.eclipse.commons.livexp.core.validators,

@@ -35,7 +35,7 @@ Require-Bundle: org.eclipse.core.resources,
  org.reactivestreams.reactive-streams,
  com.google.guava,
  org.eclipse.wst.sse.core
-Bundle-RequiredExecutionEnvironment: JavaSE-21
+Bundle-RequiredExecutionEnvironment: JavaSE-25
 Bundle-ActivationPolicy: lazy
 Export-Package: org.springframework.ide.eclipse.boot.core,
  org.springframework.ide.eclipse.boot.core.initializr,

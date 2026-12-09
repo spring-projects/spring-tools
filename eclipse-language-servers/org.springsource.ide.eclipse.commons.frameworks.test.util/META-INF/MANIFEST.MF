@@ -5,7 +5,7 @@ Bundle-SymbolicName: org.springsource.ide.eclipse.commons.frameworks.test.util;s
 Bundle-Version: 5.6.0.qualifier
 Bundle-ActivationPolicy: lazy
 Bundle-Vendor: Broadcom
-Bundle-RequiredExecutionEnvironment: JavaSE-21
+Bundle-RequiredExecutionEnvironment: JavaSE-25
 Require-Bundle: org.springsource.ide.eclipse.commons.tests.util,
  org.eclipse.debug.core,
  org.hamcrest.library,

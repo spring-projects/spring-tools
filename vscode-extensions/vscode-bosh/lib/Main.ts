@@ -33,8 +33,8 @@ export function activate(context: VSCode.ExtensionContext) {
         },
         checkjvm: (context: VSCode.ExtensionContext, jvm: commons.JVM) => {
             const version = jvm.getMajorVersion();
-            if (version < 17) {
-                throw Error(`Bosh Language Server requires Java 17 or higher to be launched. Current Java version is ${version}`);
+            if (version < 25) {
+                throw Error(`Bosh Language Server requires Java 25 or higher to be launched. Current Java version is ${version}`);
             }
         }
     };

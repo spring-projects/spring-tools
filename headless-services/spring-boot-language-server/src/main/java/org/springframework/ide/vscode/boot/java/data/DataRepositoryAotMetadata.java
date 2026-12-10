@@ -15,6 +15,7 @@ import java.util.Optional;
 
 import org.eclipse.jdt.core.dom.IMethodBinding;
 import org.eclipse.jdt.core.dom.ITypeBinding;
+import org.springframework.ide.vscode.boot.java.utils.TypeBindingNames;
 import org.springframework.ide.vscode.commons.java.parser.JLRMethodParser;
 import org.springframework.ide.vscode.commons.java.parser.JLRMethodParser.JLRMethod;
 
@@ -33,7 +34,6 @@ public record DataRepositoryAotMetadata (String name, String type, DataRepositor
 									
 					if (Objects.equals(name(), parsedMethodSignature.getFQClassName())
 							&& methodName.equals(parsedMethodSignature.getMethodName())
-							&& Objects.equals(parsedMethodSignature.getReturnType(), method.getReturnType().getQualifiedName())
 							&& parameterMatches(parsedMethodSignature, method)) {
 						return Optional.of(methodMetadata);
 					}
@@ -53,8 +53,8 @@ public record DataRepositoryAotMetadata (String name, String type, DataRepositor
 		}
 		
 		for (int i = 0; i < parsedParameeterTypes.length; i++) {
-			String qualifiedName = methodParameters[i].getQualifiedName();
-			if (qualifiedName != null && !qualifiedName.equals(parsedParameeterTypes[i])) {
+			String typeName = TypeBindingNames.getErasedRuntimeName(methodParameters[i]);
+			if (typeName != null && !typeName.equals(parsedParameeterTypes[i])) {
 				return false;
 			}
 		}

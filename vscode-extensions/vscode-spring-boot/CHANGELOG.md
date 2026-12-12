@@ -1,3 +1,9 @@
+## 2.6.0 PRE-RELEASE
+
+#### all fixes and improvements in detail
+
+* _(Spring Boot)_ Spring Data AOT CodeLens not showing for a query method [#2127](https://github.com/spring-projects/spring-tools/issues/2127)
+
 ## 2026-12-09 (5.5.0 RELEASE, incl. language servers version 2.5.0)
 
 #### important highlights

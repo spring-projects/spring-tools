@@ -203,6 +203,164 @@ class StandaloneKotlinProjectTest {
 	}
 
 	/**
+	 * A Maven build with two Kotlin modules, {@code app} depending on {@code core}, nothing of it
+	 * built or installed. The classpath of {@code app} has the source folder of {@code core}, and its
+	 * Kotlin classes are resolved from there: the type of an injection point, a constant in a
+	 * mapping. A class that is added to {@code core} on disk is known to {@code app} as well.
+	 */
+	@Test
+	void kotlinModuleUsesTheClassesOfTheKotlinModuleItDependsOn() throws Exception {
+		Path build = workspace.resolve("multi");
+		write(build.resolve("pom.xml"), """
+				<?xml version="1.0" encoding="UTF-8"?>
+				<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+					xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+					<modelVersion>4.0.0</modelVersion>
+					<parent>
+						<groupId>org.springframework.boot</groupId>
+						<artifactId>spring-boot-starter-parent</artifactId>
+						<version>4.0.2</version>
+						<relativePath/>
+					</parent>
+					<groupId>test.kotlin.modules</groupId>
+					<artifactId>kotlin-modules-parent</artifactId>
+					<version>0.0.1-SNAPSHOT</version>
+					<packaging>pom</packaging>
+					<properties>
+						<java.version>21</java.version>
+						<kotlin.version>2.3.21</kotlin.version>
+					</properties>
+					<modules>
+						<module>core</module>
+						<module>app</module>
+					</modules>
+				</project>
+				""");
+		write(build.resolve("core/pom.xml"), kotlinModulePom("kotlin-modules-core", ""));
+		write(build.resolve("app/pom.xml"), kotlinModulePom("kotlin-modules-app", """
+				<dependency>
+					<groupId>test.kotlin.modules</groupId>
+					<artifactId>kotlin-modules-core</artifactId>
+					<version>0.0.1-SNAPSHOT</version>
+				</dependency>
+				"""));
+
+		Path core = build.resolve("core/src/main/kotlin/com/example/core");
+		write(core.resolve("CoreService.kt"), """
+				package com.example.core
+
+				import org.springframework.stereotype.Service
+
+				@Service
+				class CoreService
+				""");
+		write(core.resolve("Paths.kt"), """
+				package com.example.core
+
+				const val CORE_PATH = "/core"
+				""");
+
+		Path app = build.resolve("app/src/main/kotlin/com/example/app");
+		write(app.resolve("AppApplication.kt"), """
+				package com.example.app
+
+				import org.springframework.boot.autoconfigure.SpringBootApplication
+
+				@SpringBootApplication
+				class AppApplication
+				""");
+		Path controller = app.resolve("AppController.kt");
+		write(controller, """
+				package com.example.app
+
+				import com.example.core.CORE_PATH
+				import com.example.core.CoreService
+				import org.springframework.web.bind.annotation.GetMapping
+				import org.springframework.web.bind.annotation.RestController
+
+				@RestController
+				class AppController(private val service: CoreService) {
+
+					@GetMapping(CORE_PATH)
+					fun get() = "core"
+				}
+				""");
+
+		startServer();
+
+		ProjectInformation projectInformation = context.getBean(ProjectInformation.class);
+		RequestMappingMcpTools requestMappings = context.getBean(RequestMappingMcpTools.class);
+		SpringMetamodelIndex springIndex = context.getBean(SpringMetamodelIndex.class);
+
+		await(() -> projectInformation.getProjectList().stream().map(p -> p.projectName()).toList().containsAll(List.of("kotlin-modules-core", "kotlin-modules-app")));
+		await(() -> springIndex.getBeansWithName("kotlin-modules-app", "appController").length == 1);
+
+		assertThat(injectionTypes(springIndex, "kotlin-modules-app", "appController")).containsExactly("com.example.core.CoreService");
+		assertThat(requestMappings.getRequestMappings("kotlin-modules-app")).extracting(RequestMappingInfo::path).containsExactly("/core");
+
+		// a class that is added to core on disk, which core indexes, and app uses then
+		write(core.resolve("CoreRepository.kt"), """
+				package com.example.core
+
+				import org.springframework.stereotype.Repository
+
+				@Repository
+				class CoreRepository
+				""");
+		await(() -> springIndex.getBeansWithName("kotlin-modules-core", "coreRepository").length == 1);
+
+		Files.writeString(controller, Files.readString(controller)
+				.replace("import com.example.core.CoreService", "import com.example.core.CoreRepository")
+				.replace("service: CoreService", "repository: CoreRepository"));
+		await(() -> injectionTypes(springIndex, "kotlin-modules-app", "appController").equals(List.of("com.example.core.CoreRepository")));
+	}
+
+	private static List<String> injectionTypes(SpringMetamodelIndex springIndex, String project, String beanName) {
+		Bean[] beans = springIndex.getBeansWithName(project, beanName);
+		if (beans.length != 1 || beans[0].getInjectionPoints() == null) {
+			return List.of();
+		}
+		return List.of(beans[0].getInjectionPoints()).stream().map(injectionPoint -> injectionPoint.getType()).toList();
+	}
+
+	/** a Kotlin module of the build of {@link #kotlinModuleUsesTheClassesOfTheKotlinModuleItDependsOn()} */
+	private static String kotlinModulePom(String artifactId, String dependency) {
+		return """
+				<?xml version="1.0" encoding="UTF-8"?>
+				<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+					xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+					<modelVersion>4.0.0</modelVersion>
+					<parent>
+						<groupId>test.kotlin.modules</groupId>
+						<artifactId>kotlin-modules-parent</artifactId>
+						<version>0.0.1-SNAPSHOT</version>
+					</parent>
+					<artifactId>%s</artifactId>
+					<dependencies>
+						<dependency>
+							<groupId>org.springframework.boot</groupId>
+							<artifactId>spring-boot-starter-web</artifactId>
+						</dependency>
+						<dependency>
+							<groupId>org.jetbrains.kotlin</groupId>
+							<artifactId>kotlin-stdlib</artifactId>
+						</dependency>
+						%s
+					</dependencies>
+					<build>
+						<sourceDirectory>${project.basedir}/src/main/kotlin</sourceDirectory>
+						<plugins>
+							<plugin>
+								<groupId>org.jetbrains.kotlin</groupId>
+								<artifactId>kotlin-maven-plugin</artifactId>
+							</plugin>
+						</plugins>
+					</build>
+				</project>
+				""".formatted(artifactId, dependency);
+	}
+
+	/**
 	 * The Kotlin support can be switched off in the settings files ({@code boot-java.kotlin-support.on},
 	 * on by default in the standalone language server, off in the IDEs). The project is found
 	 * anyway, only its Kotlin sources are not indexed, until the setting is switched on again.

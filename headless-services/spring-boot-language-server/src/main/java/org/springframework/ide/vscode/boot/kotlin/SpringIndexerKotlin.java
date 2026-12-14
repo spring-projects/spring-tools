@@ -18,13 +18,17 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import org.eclipse.lsp4j.DocumentSymbol;
@@ -52,6 +56,7 @@ import org.springframework.ide.vscode.boot.kotlin.syntax.KotlinSyntaxApiReader;
 import org.springframework.ide.vscode.boot.kotlin.syntax.KotlinSyntax;
 import org.springframework.ide.vscode.commons.jandex.JandexClasspath;
 import org.springframework.ide.vscode.commons.protocol.java.Classpath;
+import org.springframework.ide.vscode.commons.protocol.java.Classpath.CPE;
 import org.springframework.ide.vscode.commons.java.IJavaProject;
 import org.springframework.ide.vscode.commons.java.JavaProject;
 import org.springframework.ide.vscode.commons.languageserver.reconcile.IProblemCollector;
@@ -69,6 +74,13 @@ import org.springframework.ide.vscode.commons.util.text.TextDocument;
  * <p>
  * The nodes of the Kotlin AST resolve to JDT bindings that are adapters over the Kotlin type
  * resolution (see {@link KotlinDomBuilder}), so the indexers of the Java side run on it unchanged.
+ * <p>
+ * The classes of a project can refer to the classes in the Kotlin sources of the modules it depends
+ * on: the source folders of other workspace projects on its classpath (a module of the same Maven
+ * build in the standalone language server, a project reference in JDT LS). Those files are read for
+ * the classes they declare, which come after the ones of the project itself and before the
+ * classpath, they are not indexed for the project. When one of them changes, every project that
+ * depends on it learns about it.
  * <p>
  * It is a prototype: there is no persistent cache, and nothing is reconciled. A file that changes
  * is indexed again on its own, not the files that depend on it.
@@ -100,9 +112,15 @@ public class SpringIndexerKotlin implements SpringIndexer {
 
 	/** what is known about the Kotlin sources of a project */
 	private static class ProjectState {
-		final KotlinDeclarationIndex declarations = new KotlinDeclarationIndex();
+		/** the classes in the Kotlin sources of the modules the project depends on */
+		final KotlinDeclarationIndex dependencyDeclarations = new KotlinDeclarationIndex();
+		/** the classes in the Kotlin sources of the project, which come before the ones of the modules it depends on */
+		final KotlinDeclarationIndex declarations = new KotlinDeclarationIndex(dependencyDeclarations);
 		final KotlinTypeResolver resolver;
 		final Set<String> publishedDocs = ConcurrentHashMap.newKeySet();
+
+		/** the source folders of the modules the project depends on, see {@link SpringIndexerKotlin#dependencySourceFolders} */
+		final Set<Path> dependencyFolders;
 
 		/** the index of the classpath this state created for itself, null if it uses the one of the project */
 		private final JandexClasspath ownIndex;
@@ -116,9 +134,15 @@ public class SpringIndexerKotlin implements SpringIndexer {
 		 * The index of such a project is not even asked for: creating it registers a listener with
 		 * the project cache, which must not happen while the cache notifies its listeners.
 		 */
-		ProjectState(IJavaProject project, FileObserver fileObserver) {
+		ProjectState(IJavaProject project, FileObserver fileObserver, Set<Path> dependencyFolders) {
+			this.dependencyFolders = dependencyFolders;
 			this.ownIndex = project instanceof JavaProject ? null : new JandexClasspath(project.getClasspath(), fileObserver, null);
 			this.resolver = new KotlinTypeResolver(ownIndex != null ? ownIndex : project.getIndex(), declarations);
+		}
+
+		boolean isInDependencyFolders(String file) {
+			Path path = Paths.get(file).toAbsolutePath().normalize();
+			return dependencyFolders.stream().anyMatch(path::startsWith);
 		}
 
 		void dispose() {
@@ -173,18 +197,35 @@ public class SpringIndexerKotlin implements SpringIndexer {
 
 		long start = System.currentTimeMillis();
 
-		ProjectState state = new ProjectState(project, fileObserver.get());
+		Set<Path> ownFolders = kotlinSourceFolders(project);
+		Set<Path> dependencyFolders = dependencySourceFolders(project, ownFolders);
+
+		ProjectState state = new ProjectState(project, fileObserver.get(), dependencyFolders);
 		ProjectState previous = projects.put(projectName, state);
 		if (previous != null) {
 			previous.publishedDocs.forEach(docURI -> symbolHandler.removeSymbols(project, docURI));
 			previous.dispose();
 		}
 
-		List<DocumentDescriptor> docs = kotlinFiles(project).stream()
+		List<DocumentDescriptor> docs = kotlinFiles(ownFolders).stream()
 				.map(path -> DocumentDescriptor.createFromFile(path.toString()))
 				.toList();
 
-		log.info("scan kotlin files for symbols for project: {} - no. of files: {}", projectName, docs.size());
+		// a file in a source folder of a module that is nested in a source folder of the project is the project's own
+		List<DocumentDescriptor> dependencyDocs = kotlinFiles(dependencyFolders).stream()
+				.filter(path -> ownFolders.stream().noneMatch(own -> path.startsWith(own.toAbsolutePath().normalize())))
+				.map(path -> DocumentDescriptor.createFromFile(path.toString()))
+				.toList();
+
+		log.info("scan kotlin files for symbols for project: {} - no. of files: {} - no. of files of the modules it depends on: {}",
+				projectName, docs.size(), dependencyDocs.size());
+
+		for (DocumentDescriptor dependencyDoc : dependencyDocs) {
+			KotlinSyntax.File syntax = read(dependencyDoc, null);
+			if (syntax != null) {
+				state.dependencyDeclarations.put(dependencyDoc.getDocURI(), syntax);
+			}
+		}
 
 		scan(project, state, docs, null);
 
@@ -216,6 +257,8 @@ public class SpringIndexerKotlin implements SpringIndexer {
 			return;
 		}
 
+		updateDependentProjects(project, updatedDocs, content);
+
 		ProjectState state = projects.get(project.getElementName());
 		if (state == null) {
 			initializeProject(project, false);
@@ -234,6 +277,55 @@ public class SpringIndexerKotlin implements SpringIndexer {
 		scan(project, state, docs, content);
 	}
 
+	/**
+	 * Tells the projects that depend on the module of the files about their new content: the files
+	 * are in the source folders of the modules these projects depend on.
+	 *
+	 * @param content the content of the document if there is exactly one document, and its content
+	 *        is not the one on disk, null otherwise
+	 */
+	private void updateDependentProjects(IJavaProject project, DocumentDescriptor[] updatedDocs, String content) {
+		Map<DocumentDescriptor, Optional<KotlinSyntax.File>> syntaxes = new HashMap<>();
+
+		for (Map.Entry<String, ProjectState> entry : projects.entrySet()) {
+			if (entry.getKey().equals(project.getElementName())) {
+				continue;
+			}
+
+			ProjectState dependent = entry.getValue();
+			boolean changed = false;
+			for (DocumentDescriptor doc : updatedDocs) {
+				if (isInterestedIn(doc.getDocURI()) && dependent.isInDependencyFolders(doc.getFile())) {
+					// read once, for all the projects that depend on the file
+					Optional<KotlinSyntax.File> syntax = syntaxes.computeIfAbsent(doc, d -> Optional.ofNullable(read(d, updatedDocs.length == 1 ? content : null)));
+					if (syntax.isPresent()) {
+						dependent.dependencyDeclarations.put(doc.getDocURI(), syntax.get());
+					}
+					else {
+						dependent.dependencyDeclarations.remove(doc.getDocURI());
+					}
+					changed = true;
+				}
+			}
+
+			if (changed) {
+				dependent.resolver.clearCaches();
+			}
+		}
+	}
+
+	/** @return null if the file cannot be read or parsed */
+	private KotlinSyntax.File read(DocumentDescriptor doc, String content) {
+		try {
+			String text = content != null ? content : Files.readString(Paths.get(doc.getFile()), StandardCharsets.UTF_8);
+			return reader.read(fileName(doc.getFile()), text);
+		}
+		catch (IOException | RuntimeException e) {
+			log.error("error parsing kotlin file {}", doc.getFile(), e);
+			return null;
+		}
+	}
+
 	@Override
 	public void removeFiles(IJavaProject project, String[] docURIs) throws Exception {
 		ProjectState state = projects.get(project.getElementName());
@@ -243,6 +335,19 @@ public class SpringIndexerKotlin implements SpringIndexer {
 				state.publishedDocs.remove(docURI);
 			}
 			state.resolver.clearCaches();
+		}
+
+		// the projects that depend on the module of the files
+		for (Map.Entry<String, ProjectState> entry : projects.entrySet()) {
+			if (!entry.getKey().equals(project.getElementName())) {
+				boolean removed = false;
+				for (String docURI : docURIs) {
+					removed |= entry.getValue().dependencyDeclarations.remove(docURI);
+				}
+				if (removed) {
+					entry.getValue().resolver.clearCaches();
+				}
+			}
 		}
 	}
 
@@ -334,13 +439,10 @@ public class SpringIndexerKotlin implements SpringIndexer {
 		astScanner.scanAST(context, false, new ReconcilingIndex(), false);
 	}
 
-	/**
-	 * The Kotlin files of the project: the ones in the source folders of the project, in a
-	 * {@code kotlin} folder that sits beside a {@code java} source folder, and in the usual places.
-	 */
-	private List<Path> kotlinFiles(IJavaProject project) {
+	/** the Kotlin files in the given folders */
+	private List<Path> kotlinFiles(Collection<Path> folders) {
 		List<Path> files = new ArrayList<>();
-		for (Path root : kotlinSourceFolders(project)) {
+		for (Path root : folders) {
 			if (Files.isDirectory(root)) {
 				try (Stream<Path> walk = Files.walk(root)) {
 					walk.filter(path -> path.getFileName().toString().endsWith(".kt")).filter(Files::isRegularFile).forEach(files::add);
@@ -379,6 +481,41 @@ public class SpringIndexerKotlin implements SpringIndexer {
 			}
 		}
 
+		return roots;
+	}
+
+	/**
+	 * The source folders of the modules of the workspace the project depends on: the classpath has
+	 * them as source folders that are not the project's own (the modules of the same build for
+	 * Maven in the standalone language server, the referenced projects for JDT LS). Like for the
+	 * own source folders, a {@code kotlin} folder that sits beside a {@code java} source folder
+	 * counts as well, and {@code src/main/kotlin} of the module where its location is known. Not
+	 * the test source folders of the modules, and none of the own source folders of the project.
+	 */
+	private Set<Path> dependencySourceFolders(IJavaProject project, Set<Path> ownFolders) {
+		Set<Path> roots = new java.util.LinkedHashSet<>();
+		try {
+			if (project.getClasspath() != null) {
+				for (CPE cpe : project.getClasspath().getClasspathEntries()) {
+					if (Classpath.isSource(cpe) && !cpe.isOwn() && !cpe.isTest() && cpe.getPath() != null) {
+						Path folder = Paths.get(cpe.getPath()).toAbsolutePath().normalize();
+						roots.add(folder);
+						if (folder.getFileName() != null && "java".equals(folder.getFileName().toString()) && folder.getParent() != null) {
+							roots.add(folder.getParent().resolve("kotlin"));
+						}
+						if (cpe.getProjectLocation() != null) {
+							roots.add(Paths.get(cpe.getProjectLocation()).toAbsolutePath().normalize().resolve("src").resolve("main").resolve("kotlin"));
+						}
+					}
+				}
+			}
+		}
+		catch (Exception e) {
+			log.debug("cannot determine the source folders of the modules project {} depends on", project.getElementName(), e);
+		}
+
+		Set<Path> own = ownFolders.stream().map(folder -> folder.toAbsolutePath().normalize()).collect(Collectors.toSet());
+		roots.removeAll(own);
 		return roots;
 	}
 

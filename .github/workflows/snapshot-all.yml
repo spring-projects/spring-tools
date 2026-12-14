@@ -39,20 +39,20 @@ jobs:
 #    secrets: inherit
 #
 
-  e441-distro:
-    needs: [ eclipse-ls-extensions ]
-    uses: ./.github/workflows/gh-hosted-eclipse-distro-build.yml
-    with:
-      eclipse_profile: 'e441'
-      build_type: 'snapshot'
-      java_version: '25'
-    secrets: inherit
-
   e442-distro:
     needs: [ eclipse-ls-extensions ]
     uses: ./.github/workflows/gh-hosted-eclipse-distro-build.yml
     with:
       eclipse_profile: 'e442'
+      build_type: 'snapshot'
+      java_version: '25'
+    secrets: inherit
+
+  e443-distro:
+    needs: [ eclipse-ls-extensions ]
+    uses: ./.github/workflows/gh-hosted-eclipse-distro-build.yml
+    with:
+      eclipse_profile: 'e443'
       build_type: 'snapshot'
       java_version: '25'
     secrets: inherit

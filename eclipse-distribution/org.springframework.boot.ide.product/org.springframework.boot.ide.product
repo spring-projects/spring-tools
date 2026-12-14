@@ -101,7 +101,7 @@
 
 <!--      <feature id="org.sonatype.m2e.buildhelper.feature" installMode="root"/> -->
 <!--      <feature id="org.sonatype.m2e.mavenarchiver.feature" installMode="root"/> -->
-      <feature id="org.sonatype.m2e.egit.feature" installMode="root"/>
+<!--      <feature id="org.sonatype.m2e.egit.feature" installMode="root"/> -->
       <feature id="org.jboss.tools.m2e.wro4j.feature" installMode="root"/>
 <!--      <feature id="com.ianbrandt.tools.m2e.mdp.feature" installMode="root"/> -->
 <!--      <feature id="m2e.chromatic.feature" installMode="root"/> -->
@@ -132,13 +132,11 @@
    	  <property name="osgi.instance.area.default" value="@user.home/Documents/workspace-spring-tools-for-eclipse-${unqualifiedVersion}.${p2.qualifier}"/>
 
    	  <plugin id="org.eclipse.equinox.simpleconfigurator" autoStart="true" startLevel="1" />
-        <plugin id="org.apache.aries.spifly.dynamic.bundle" autoStart="true" startLevel="2" />
    	  <plugin id="org.eclipse.core.runtime" autoStart="true" startLevel="4" />
    	  <plugin id="org.eclipse.equinox.common" autoStart="true" startLevel="2" />
    	  <plugin id="org.eclipse.equinox.event" autoStart="true" startLevel="2" />
    	  <plugin id="org.apache.felix.scr" autoStart="true" startLevel="2" />
    	  <plugin id="org.eclipse.equinox.p2.reconciler.dropins" autoStart="true" startLevel="4" />
-   	  <plugin id="org.eclipse.update.configurator" autoStart="false" startLevel="4" />
    </configurations>
 
 </product>

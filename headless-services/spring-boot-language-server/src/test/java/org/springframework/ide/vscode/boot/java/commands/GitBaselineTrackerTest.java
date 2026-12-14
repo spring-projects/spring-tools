@@ -45,7 +45,11 @@ import org.mockito.ArgumentCaptor;
 import org.springframework.ide.vscode.boot.app.BootJavaConfig;
 import org.springframework.ide.vscode.boot.app.SpringSymbolIndex;
 import org.springframework.ide.vscode.boot.java.commands.StructureSnapshotStore.StructureSnapshot;
+import org.springframework.ide.vscode.boot.java.handlers.SpringComponentIndexer;
+import org.springframework.ide.vscode.boot.java.utils.SpringIndexer;
 import org.springframework.ide.vscode.boot.java.utils.SpringIndexerJava;
+import org.springframework.ide.vscode.boot.java.utils.SymbolHandler;
+import org.springframework.ide.vscode.boot.kotlin.SpringIndexerKotlin;
 import org.springframework.ide.vscode.commons.java.IClasspath;
 import org.springframework.ide.vscode.commons.java.IJavaProject;
 import org.springframework.ide.vscode.commons.languageserver.java.JavaProjectFinder;
@@ -187,6 +191,38 @@ public class GitBaselineTrackerTest {
 		tracker.syncBaselineWithGit(project);
 
 		assertThat(baselines.captureCount(project)).isZero();
+	}
+
+	@Test
+	void capturesNothingForPendingKotlinChangesWhileTheKotlinSupportIsOn(@TempDir Path dir) throws Exception {
+		commit(dir, "Sample.kt", "class Sample");
+		writeWithoutCommitting(dir, "Sample.kt", "class Sample { fun added() {} }");
+		writeWithoutCommitting(dir, "BrandNew.kt", "class BrandNew");
+
+		IJavaProject project = projectAt(dir);
+		FakeBaselineAccess baselines = new FakeBaselineAccess();
+		GitBaselineTracker tracker = trackerWithKotlinIndexer(project, baselines, true);
+
+		tracker.syncBaselineWithGit(project);
+
+		// the Kotlin sources are indexed like the Java ones, so a baseline captured now would hide
+		// the pending changes from every later diff
+		assertThat(baselines.captureCount(project)).isZero();
+	}
+
+	@Test
+	void capturesWithPendingKotlinChangesWhileTheKotlinSupportIsOff(@TempDir Path dir) throws Exception {
+		commit(dir, "Sample.kt", "class Sample");
+		writeWithoutCommitting(dir, "Sample.kt", "class Sample { fun added() {} }");
+
+		IJavaProject project = projectAt(dir);
+		FakeBaselineAccess baselines = new FakeBaselineAccess();
+		GitBaselineTracker tracker = trackerWithKotlinIndexer(project, baselines, false);
+
+		tracker.syncBaselineWithGit(project);
+
+		// Kotlin sources are not indexed then, they cannot move a node in the logical structure
+		assertThat(baselines.captureCount(project)).isEqualTo(1);
 	}
 
 	@Test
@@ -684,6 +720,22 @@ public class GitBaselineTrackerTest {
 		SpringSymbolIndex symbolIndex = settledIndex();
 		when(symbolIndex.getJavaIndexer()).thenReturn(mock(SpringIndexerJava.class, CALLS_REAL_METHODS));
 		return symbolIndex;
+	}
+
+	/** {@link #tracker} with the real Kotlin indexer contributed to the index, next to the Java one */
+	private static GitBaselineTracker trackerWithKotlinIndexer(IJavaProject project, GitBaselineTracker.BaselineAccess baselines, boolean kotlinSupport) {
+		JavaProjectFinder projectFinder = mock(JavaProjectFinder.class);
+		doReturn(List.of(project)).when(projectFinder).all();
+
+		BootJavaConfig config = mock(BootJavaConfig.class);
+		when(config.isStructureGitBaselineEnabled()).thenReturn(true);
+
+		SpringSymbolIndex indexForStatus = indexWithRealJavaIndexerPredicate();
+		SpringIndexerKotlin kotlinIndexer = new SpringIndexerKotlin(mock(SymbolHandler.class), new SpringComponentIndexer[0],
+				() -> kotlinSupport, () -> false, () -> null);
+		when(indexForStatus.getAdditionalIndexers()).thenReturn(new SpringIndexer[] { kotlinIndexer });
+
+		return new GitBaselineTracker(projectFinder, settledIndex(), config, baselines, new WorkingTreeStatus.IndexRelevant(indexForStatus));
 	}
 
 	private static IJavaProject projectAt(Path dir) {

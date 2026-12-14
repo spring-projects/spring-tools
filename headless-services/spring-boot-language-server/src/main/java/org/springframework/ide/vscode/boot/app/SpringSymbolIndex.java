@@ -457,6 +457,11 @@ public class SpringSymbolIndex implements InitializingBean, SpringIndex {
 		return springIndexerJava;
 	}
 
+	/** the indexers that were contributed by {@link SpringIndexerProvider}s, next to the built-in ones (the one for Kotlin, for example) */
+	public SpringIndexer[] getAdditionalIndexers() {
+		return additionalIndexers.clone();
+	}
+
 	public SpringIndexerConfigFiles getConfigFilesIndexer() {
 		return configFilesIndexer;
 	}

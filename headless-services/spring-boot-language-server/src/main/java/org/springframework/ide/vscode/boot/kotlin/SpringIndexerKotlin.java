@@ -149,9 +149,13 @@ public class SpringIndexerKotlin implements SpringIndexer {
 		return new String[] { "**/*.kt" };
 	}
 
+	/**
+	 * Kotlin files, while the Kotlin support is on. Decides by the name only, so it can be asked about
+	 * any path, also a repository-relative one (see {@code WorkingTreeStatus}).
+	 */
 	@Override
 	public boolean isInterestedIn(String resource) {
-		return resource.endsWith(".kt");
+		return enabled.getAsBoolean() && resource.endsWith(".kt");
 	}
 
 	@Override

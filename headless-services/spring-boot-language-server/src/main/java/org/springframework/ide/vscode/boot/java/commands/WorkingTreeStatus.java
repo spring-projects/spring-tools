@@ -17,6 +17,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Predicate;
 
 import org.eclipse.jgit.api.Git;
 import org.eclipse.jgit.api.Status;
@@ -25,6 +26,7 @@ import org.eclipse.jgit.lib.Repository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ide.vscode.boot.app.SpringSymbolIndex;
+import org.springframework.ide.vscode.boot.java.utils.SpringIndexer;
 import org.springframework.ide.vscode.boot.java.utils.SpringIndexerJava;
 
 /**
@@ -131,13 +133,15 @@ public interface WorkingTreeStatus {
 				pending.addAll(status.getUntracked());
 				pending.addAll(status.getConflicting());
 
-				// asks the Java indexer itself rather than repeating its list of file extensions, so
-				// this stays in step with what actually gets indexed. Deliberately only the Java
-				// indexer: the logical structure is built from what Java sources produce, so XML
-				// bean definitions and .factories files cannot move a node in it. (Asking every
+				// asks the source indexers themselves rather than repeating their lists of file
+				// extensions, so this stays in step with what actually gets indexed. Deliberately
+				// only the source indexers - the Java one and the contributed ones (the Kotlin one,
+				// which is only interested in Kotlin files while the Kotlin support is on): the
+				// logical structure is built from what source files produce, so XML bean
+				// definitions and .factories files cannot move a node in it. (Asking every
 				// indexer would also be unsafe here - the factories indexer resolves its argument
 				// as a URI and throws on the repository-relative paths git status reports.)
-				List<String> relevant = pending.stream().filter(javaIndexer::isInterestedIn).toList();
+				List<String> relevant = pending.stream().filter(sourceIndexersInterestedIn(javaIndexer)).toList();
 
 				Set<File> clean = new LinkedHashSet<>();
 				for (Map.Entry<File, String> project : projectPaths.entrySet()) {
@@ -156,6 +160,23 @@ public interface WorkingTreeStatus {
 				log.warn("failed to read the git status of: " + repository.getDirectory(), e);
 				return Set.of();
 			}
+		}
+
+		/**
+		 * Whether the Java indexer or one of the indexers that were contributed next to it is
+		 * interested in a path. The contributed indexers are source indexers (the one for Kotlin),
+		 * which decide by the name of the file, so asking them about a repository-relative path is
+		 * safe.
+		 */
+		private Predicate<String> sourceIndexersInterestedIn(SpringIndexerJava javaIndexer) {
+			Predicate<String> interested = javaIndexer::isInterestedIn;
+			SpringIndexer[] additionalIndexers = symbolIndex.getAdditionalIndexers();
+			if (additionalIndexers != null) {
+				for (SpringIndexer indexer : additionalIndexers) {
+					interested = interested.or(indexer::isInterestedIn);
+				}
+			}
+			return interested;
 		}
 
 		/**

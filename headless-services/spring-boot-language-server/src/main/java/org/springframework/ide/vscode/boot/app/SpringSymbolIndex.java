@@ -284,6 +284,7 @@ public class SpringSymbolIndex implements InitializingBean, SpringIndex {
 					.scanXml(config.isSpringXMLSupportEnabled())
 					.xmlScanFolders(config.xmlBeansFoldersToScan())
 					.scanTestJavaSources(config.isScanJavaTestSourcesEnabled())
+					.excludeGeneratedSources(config.isExcludeGeneratedSourcesEnabled())
 					.lombokSettings(config.getLombokSettings())
 					.build());
 			
@@ -342,6 +343,7 @@ public class SpringSymbolIndex implements InitializingBean, SpringIndex {
 				}
 			}
 			springIndexerJava.setScanTestJavaSources(config.isScanTestJavaSources());
+			springIndexerJava.setExcludeGeneratedSources(config.isExcludeGeneratedSources());
 			springIndexerJava.setLombokSettings(config.getLombokSettings());
 			springIndexerJava.setValidationSeveritySettings(this.config.getJavaValidationSettingsJson());
 		}

@@ -76,6 +76,7 @@ import org.springframework.ide.vscode.boot.java.lombok.LombokConstructors;
 import org.springframework.ide.vscode.boot.java.lombok.LombokConstructors.GeneratedConstructor;
 import org.springframework.ide.vscode.boot.java.lombok.LombokConstructors.GeneratedParameter;
 import org.springframework.ide.vscode.boot.java.lombok.LombokSettings;
+import org.springframework.ide.vscode.boot.java.reconcilers.ReconcileUtils;
 import org.springframework.ide.vscode.commons.languageserver.completion.DocumentEdits;
 import org.springframework.ide.vscode.commons.protocol.spring.AnnotationAttributeValue;
 import org.springframework.ide.vscode.commons.protocol.spring.AnnotationMetadata;
@@ -653,6 +654,35 @@ public class ASTUtils {
 		return null;
 	}
 	
+	/**
+	 * Whether the given type is annotated with {@code @org.springframework.aot.generate.Generated},
+	 * the marker Spring AOT puts on the sources it generates.
+	 */
+	public static boolean isAotGenerated(AbstractTypeDeclaration typeDeclaration) {
+		for (Object modifier : typeDeclaration.modifiers()) {
+			if (modifier instanceof Annotation annotation && isAotGeneratedAnnotation(annotation)) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	public static boolean containsOnlyAotGeneratedTypes(CompilationUnit cu) {
+		List<?> types = cu.types();
+		return !types.isEmpty() && types.stream()
+				.allMatch(type -> type instanceof AbstractTypeDeclaration typeDeclaration && isAotGenerated(typeDeclaration));
+	}
+
+	private static boolean isAotGeneratedAnnotation(Annotation annotation) {
+		ITypeBinding binding = annotation.resolveTypeBinding();
+		if (binding != null && !binding.isRecovered()) {
+			return Annotations.AOT_GENERATED.equals(binding.getQualifiedName());
+		}
+		// the annotation type does not resolve (yet) - recognize it by its name and the imports
+		return annotation.getRoot() instanceof CompilationUnit cu
+				&& ReconcileUtils.isApplicableTypeWithoutResolving(cu, List.of(Annotations.AOT_GENERATED), annotation.getTypeName());
+	}
+
 	public static boolean isAbstractClass(TypeDeclaration typeDeclaration) {
 		List<?> modifiers = typeDeclaration.modifiers();
 		for (Object object : modifiers) {

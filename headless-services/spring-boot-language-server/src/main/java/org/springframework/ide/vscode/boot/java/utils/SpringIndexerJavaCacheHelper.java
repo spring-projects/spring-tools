@@ -50,6 +50,7 @@ public class SpringIndexerJavaCacheHelper {
 	private final String generation;
 	private JsonObject validationSeveritySettings;
 	private LombokSettings lombokSettings = LombokSettings.DISABLED;
+	private volatile boolean excludeGeneratedSources = true;
 	private final Map<IJavaProject, Map<String, IndexCacheKey>> cachedKeys = new ConcurrentHashMap<>();
 
 	public SpringIndexerJavaCacheHelper(IndexCache cache, String generation, JsonObject validationSeveritySettings) {
@@ -72,6 +73,15 @@ public class SpringIndexerJavaCacheHelper {
 		this.cachedKeys.clear();
 	}
 
+	public boolean isExcludeGeneratedSources() {
+		return excludeGeneratedSources;
+	}
+
+	public void setExcludeGeneratedSources(boolean excludeGeneratedSources) {
+		this.excludeGeneratedSources = excludeGeneratedSources;
+		this.cachedKeys.clear();
+	}
+
 	public IndexCacheKey getCacheKey(IJavaProject project, String elementType) {
 		return cachedKeys
 				.computeIfAbsent(project, p -> new ConcurrentHashMap<>())
@@ -88,7 +98,7 @@ public class SpringIndexerJavaCacheHelper {
 				.collect(Collectors.joining(","));
 
 		return new IndexCacheKey(project.getElementName(), "java", elementType,
-				DigestUtils.md5Hex(generation + "-" + validationSeveritySettings.toString() + "-" + classpathIdentifier + "-" + lombokSettings).toUpperCase());
+				DigestUtils.md5Hex(generation + "-" + validationSeveritySettings.toString() + "-" + classpathIdentifier + "-" + lombokSettings + "-" + excludeGeneratedSources).toUpperCase());
 	}
 
 	public boolean isCacheOutdated(IndexCacheKey cacheKey, String docURI, long modifiedTimestamp) {

@@ -19,7 +19,9 @@ public interface SymbolIndexConfig {
 		private boolean scanXml = false;
 		
 		private boolean scanTestJavaSources = false;
-		
+
+		private boolean excludeGeneratedSources = true;
+
 		private String[] xmlScanFolders = new String[0];
 		
 		private LombokSettings lombokSettings = LombokSettings.DISABLED;
@@ -38,6 +40,11 @@ public interface SymbolIndexConfig {
 			return this;
 		}
 		
+		public Builder excludeGeneratedSources(boolean excludeGeneratedSources) {
+			this.excludeGeneratedSources = excludeGeneratedSources;
+			return this;
+		}
+
 		public Builder xmlScanFolders(String[] xmlScanFolders) {
 			this.xmlScanFolders = xmlScanFolders;
 			return this;
@@ -62,6 +69,11 @@ public interface SymbolIndexConfig {
 				}
 
 				@Override
+				public boolean isExcludeGeneratedSources() {
+					return excludeGeneratedSources;
+				}
+
+				@Override
 				public String[] getXmlScanFolders() {
 					return xmlScanFolders;
 				}
@@ -78,6 +90,12 @@ public interface SymbolIndexConfig {
 	boolean isScanXml();
 
 	boolean isScanTestJavaSources();
+
+	/**
+	 * Whether types annotated with {@code @org.springframework.aot.generate.Generated}
+	 * (the sources Spring AOT generates) are left out of the index and validation
+	 */
+	boolean isExcludeGeneratedSources();
 
 	String[] getXmlScanFolders();
 

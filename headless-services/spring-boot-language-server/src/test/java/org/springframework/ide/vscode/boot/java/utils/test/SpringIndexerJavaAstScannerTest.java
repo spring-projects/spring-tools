@@ -10,17 +10,21 @@
  *******************************************************************************/
 package org.springframework.ide.vscode.boot.java.utils.test;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import java.util.ArrayList;
+import java.util.List;
 import java.util.Set;
 
 import org.eclipse.jdt.core.dom.AST;
 import org.eclipse.jdt.core.dom.ASTParser;
 import org.eclipse.jdt.core.dom.CompilationUnit;
+import org.eclipse.jdt.core.dom.MethodDeclaration;
+import org.eclipse.jdt.core.dom.TypeDeclaration;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.ide.vscode.boot.java.handlers.SpringComponentIndexer;
@@ -47,6 +51,15 @@ public class SpringIndexerJavaAstScannerTest {
 	private static final String FILE = "/workspace/src/p/A.java";
 	private static final String DOC_URI = "file:///workspace/src/p/A.java";
 
+	private static final String AOT_GENERATED_TYPE = """
+			package p;
+			import org.springframework.aot.generate.Generated;
+			@Generated
+			public class A {
+				public void method() {}
+			}
+			""";
+
 	private final IProblemCollector noopProblems = new IProblemCollector() {
 		@Override
 		public void beginCollecting() {
@@ -61,26 +74,28 @@ public class SpringIndexerJavaAstScannerTest {
 		}
 	};
 
+	private final RecordingIndexer indexer = new RecordingIndexer();
+	private boolean excludeGenerated = true;
+
 	private SpringIndexerJavaDependencyTracker tracker;
 	private IJavaProject project;
+	private SpringIndexerJavaAstScanner scanner;
 
 	@BeforeEach
 	public void setUp() {
 		tracker = new SpringIndexerJavaDependencyTracker();
 		project = mock(IJavaProject.class);
 		when(project.getElementName()).thenReturn("test-project");
+		scanner = new SpringIndexerJavaAstScanner(new SpringComponentIndexer[] { indexer }, tracker,
+				(ctx, idx) -> {
+				}, () -> excludeGenerated);
 	}
 
 	@Test
 	public void scanAST_withoutDependencyTracking_doesNotOverwriteTracker() {
 		tracker.update(project, SourceJavaFile.of(FILE), Set.of(QualifiedTypeName.of("com.example.StaleDep")));
 
-		SpringIndexerJavaAstScanner scanner = new SpringIndexerJavaAstScanner(new SpringComponentIndexer[0], tracker,
-				(ctx, idx) -> {
-				});
-
-		SpringIndexerJavaContext context = minimalContext();
-		scanner.scanAST(context, false, new ReconcilingIndex(), false);
+		scanner.scanAST(contextFor("package p; public class A {}"), false, new ReconcilingIndex(), false);
 
 		assertTrue(tracker.getDependenciesForFile(project, FILE).contains(QualifiedTypeName.of("com.example.StaleDep")));
 	}
@@ -89,21 +104,90 @@ public class SpringIndexerJavaAstScannerTest {
 	public void scanAST_withDependencyTracking_replacesTrackerEntry() {
 		tracker.update(project, SourceJavaFile.of(FILE), Set.of(QualifiedTypeName.of("com.example.StaleDep")));
 
-		SpringIndexerJavaAstScanner scanner = new SpringIndexerJavaAstScanner(new SpringComponentIndexer[0], tracker,
-				(ctx, idx) -> {
-				});
-
-		SpringIndexerJavaContext context = minimalContext();
-		scanner.scanAST(context, false, new ReconcilingIndex(), true);
+		scanner.scanAST(contextFor("package p; public class A {}"), false, new ReconcilingIndex(), true);
 
 		assertFalse(tracker.getDependenciesForFile(project, FILE).contains(QualifiedTypeName.of("com.example.StaleDep")));
 	}
 
-	private SpringIndexerJavaContext minimalContext() {
-		CompilationUnit cu = parse("package p; public class A {}");
+	@Test
+	public void scanAST_skipsAotGeneratedTypeAndEverythingInside() {
+		scan("""
+				package p;
+				import org.springframework.aot.generate.Generated;
+				@Generated
+				public class A {
+					public void method() {}
+					public static class Nested {
+						public void nestedMethod() {}
+					}
+				}
+				""");
+
+		assertEquals(List.of(), indexer.indexed);
+	}
+
+	@Test
+	public void scanAST_skipsAotGeneratedTypeWithFullyQualifiedOrWildcardImportedAnnotation() {
+		scan("""
+				package p;
+				@org.springframework.aot.generate.Generated
+				public class A {
+					public void method() {}
+				}
+				""");
+		scan("""
+				package p;
+				import org.springframework.aot.generate.*;
+				@Generated
+				public class A {
+					public void method() {}
+				}
+				""");
+
+		assertEquals(List.of(), indexer.indexed);
+	}
+
+	@Test
+	public void scanAST_indexesAotGeneratedTypeWhenExclusionIsTurnedOff() {
+		excludeGenerated = false;
+		scan(AOT_GENERATED_TYPE);
+
+		assertEquals(List.of("type A", "method method"), indexer.indexed);
+	}
+
+	@Test
+	public void scanAST_indexesTypesWithOtherGeneratedAnnotations() {
+		scan(AOT_GENERATED_TYPE.replace("org.springframework.aot.generate.Generated", "javax.annotation.processing.Generated"));
+
+		assertEquals(List.of("type A", "method method"), indexer.indexed);
+	}
+
+	@Test
+	public void scanAST_skipsOnlyTheAotGeneratedTypeInMixedFile() {
+		scan("""
+				package p;
+				import org.springframework.aot.generate.Generated;
+				public class A {
+					public void method() {}
+					@Generated
+					public static class Nested {
+						public void nestedMethod() {}
+					}
+				}
+				""");
+
+		assertEquals(List.of("type A", "method method"), indexer.indexed);
+	}
+
+	private void scan(String source) {
+		scanner.scanAST(contextFor(source), false, new ReconcilingIndex(), true);
+	}
+
+	private SpringIndexerJavaContext contextFor(String source) {
+		CompilationUnit cu = parse(source);
 		SpringIndexerJavaScanResult result = new SpringIndexerJavaScanResult(project, new String[] { FILE });
 		return new SpringIndexerJavaContext(project, cu, DOC_URI, FILE, 0L,
-				DocumentUtils.createTempTextDocument(DOC_URI, "package p; public class A {}"), null, noopProblems,
+				DocumentUtils.createTempTextDocument(DOC_URI, source), null, noopProblems,
 				new ArrayList<>(), true, true, result, LombokSettings.DISABLED);
 	}
 
@@ -113,5 +197,23 @@ public class SpringIndexerJavaAstScannerTest {
 		parser.setSource(source.toCharArray());
 		parser.setResolveBindings(false);
 		return (CompilationUnit) parser.createAST(null);
+	}
+
+	/**
+	 * Records the declarations it is asked to index, in the order the scanner visits them.
+	 */
+	private static class RecordingIndexer implements SpringComponentIndexer {
+
+		private final List<String> indexed = new ArrayList<>();
+
+		@Override
+		public void index(TypeDeclaration typeDeclaration, SpringIndexerJavaContext context) {
+			indexed.add("type " + typeDeclaration.getName().getIdentifier());
+		}
+
+		@Override
+		public void index(MethodDeclaration methodDeclaration, SpringIndexerJavaContext context) {
+			indexed.add("method " + methodDeclaration.getName().getIdentifier());
+		}
 	}
 }

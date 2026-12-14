@@ -53,7 +53,11 @@ public class Annotations {
 	public static final String JUNIT_EXTEND_WITH = "org.junit.jupiter.api.extension.ExtendWith";
 
 	public static final String SCHEDULED = "org.springframework.scheduling.annotation.Scheduled";
-	
+
+	// AOT
+
+	public static final String AOT_GENERATED = "org.springframework.aot.generate.Generated";
+
 	// Beans
 	
 	public static final String AUTOWIRED = "org.springframework.beans.factory.annotation.Autowired";

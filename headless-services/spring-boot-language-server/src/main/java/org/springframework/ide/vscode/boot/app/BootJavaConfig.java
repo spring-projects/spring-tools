@@ -89,6 +89,11 @@ public class BootJavaConfig implements InitializingBean {
 		return enabled != null && enabled.booleanValue();
 	}
 	
+	public boolean isExcludeGeneratedSourcesEnabled() {
+		Boolean enabled = settings.getBoolean("boot-java", "exclude-generated-sources", "on");
+		return enabled == null || enabled.booleanValue();
+	}
+
 	public LombokSettings getLombokSettings() {
 		return new LombokSettings(
 				Boolean.TRUE.equals(settings.getBoolean("boot-java", "lombok", "on")),

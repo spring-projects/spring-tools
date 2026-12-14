@@ -114,7 +114,7 @@ public class SpringIndexerJava implements SpringIndexer {
 		this.problemCollectorCreator = problemCollectorCreator;
 		this.cuCache = cuCache;
 		this.astScanner = new SpringIndexerJavaAstScanner(componentIndexers, dependencyTracker,
-				reconcileService::reconcileAfterScan);
+				reconcileService::reconcileAfterScan, cacheHelper::isExcludeGeneratedSources);
 	}
 
 	public SpringIndexerJavaDependencyTracker getDependencyTracker() {
@@ -628,6 +628,10 @@ public class SpringIndexerJava implements SpringIndexer {
 
 	public void setLombokSettings(LombokSettings lombokSettings) {
 		this.cacheHelper.setLombokSettings(lombokSettings);
+	}
+
+	public void setExcludeGeneratedSources(boolean excludeGeneratedSources) {
+		this.cacheHelper.setExcludeGeneratedSources(excludeGeneratedSources);
 	}
 
 	public void setValidationSeveritySettings(JsonObject javaValidationSettingsJson) {

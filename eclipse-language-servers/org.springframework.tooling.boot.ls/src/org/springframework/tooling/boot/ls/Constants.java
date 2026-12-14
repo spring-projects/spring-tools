@@ -23,6 +23,8 @@ public class Constants {
 
 	public static final String PREF_SCAN_JAVA_TEST_SOURCES = "boot-java.scan-java-test-sources";
 
+	public static final String PREF_EXCLUDE_GENERATED_SOURCES = "boot-java.exclude-generated-sources.on";
+
 	public static final String PREF_LOMBOK = "boot-java.lombok.on";
 	public static final String PREF_LOMBOK_FIELD_DEFAULTS_FINAL = "boot-java.lombok.field-defaults-final";
 	public static final String PREF_LOMBOK_COPY_SPRING_ANNOTATIONS = "boot-java.lombok.copy-spring-annotations";

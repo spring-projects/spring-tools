@@ -77,6 +77,22 @@ public class CompositeStructureElementsTest {
 		verify(host, never()).membersOf(dependencyType);
 	}
 
+	/**
+	 * GH-2110: an event of the host can be listened to by a dependency, and the other way round.
+	 */
+	@Test
+	void listenersComeFromEveryPartWhicheverPartTheTypeCameFrom() {
+		StructureEventListener hostListener = new StructureEventListener("com.example.app.HostListener", "on", "com.example.app.shared.SharedType", null, null);
+		StructureEventListener dependencyListener = new StructureEventListener("com.example.app.shared.SharedListener", "on", "com.example.app.shared.SharedType", null, null);
+		when(host.listenersOf(dependencyType)).thenReturn(List.of(hostListener));
+		when(dependency.listenersOf(dependencyType)).thenReturn(List.of(dependencyListener));
+
+		CompositeStructureElements composite = new CompositeStructureElements(host, List.of(dependency));
+
+		assertEquals(List.of(hostListener, dependencyListener), composite.listenersOf(dependencyType));
+		assertEquals(List.of(), composite.listenersOf(hostType));
+	}
+
 	@Test
 	void methodLabelsComeFromThePartTheMethodCameFromWhateverTheContextualType() {
 		when(dependency.methodLabel(dependencyMethod, hostType)).thenReturn("@/shared -- GET");

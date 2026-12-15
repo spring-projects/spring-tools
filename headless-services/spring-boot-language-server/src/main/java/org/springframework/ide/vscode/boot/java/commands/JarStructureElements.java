@@ -16,6 +16,7 @@ import java.util.Map;
 
 import org.jmolecules.stereotype.api.StereotypeFactory;
 import org.jmolecules.stereotype.catalog.support.AbstractStereotypeCatalog;
+import org.springframework.ide.vscode.boot.java.events.EventListenerIndexElement;
 import org.springframework.ide.vscode.boot.java.requestmapping.RequestMappingIndexElement;
 import org.springframework.ide.vscode.boot.java.stereotypes.JarStereotypeFactory;
 import org.springframework.ide.vscode.boot.java.stereotypes.JarStereotypeScanner;
@@ -54,6 +55,7 @@ public class JarStructureElements implements StructureElements {
 	private final Map<StereotypeMethodElement, StereotypeClassElement> declaringTypes;
 	private final JarStereotypeFactory factory;
 	private final StereotypeFactory<StereotypePackageElement, StereotypeClassElement, StereotypeMethodElement> cachingFactory;
+	private final EventListenerLookup listeners;
 
 	/**
 	 * @param scannedTypes every class {@link JarStereotypeScanner} found in the JAR, unfiltered -
@@ -76,6 +78,15 @@ public class JarStructureElements implements StructureElements {
 		// methods across types, the contextual type is not the declaring one
 		this.declaringTypes = new IdentityHashMap<>();
 		scannedTypes.forEach(type -> type.getMethods().forEach(method -> declaringTypes.put(method, type)));
+
+		// every listener of the JAR, whether or not its type is shown - like a project's are
+		List<EventListenerIndexElement> listenerElements = beans.values().stream()
+				.flatMap(List::stream)
+				.flatMap(bean -> bean.getChildren().stream())
+				.filter(EventListenerIndexElement.class::isInstance)
+				.map(EventListenerIndexElement.class::cast)
+				.toList();
+		this.listeners = new EventListenerLookup(listenerElements, element -> StructureEventListener.of(element, null, bindingKeys.get(element)));
 	}
 
 	/**
@@ -127,6 +138,11 @@ public class JarStructureElements implements StructureElements {
 	@Override
 	public List<StructureMember> membersOf(StereotypeClassElement type) {
 		return childrenOf(type).stream().map(child -> StructureMember.of(child, null).withBindingKey(bindingKeys.get(child))).toList();
+	}
+
+	@Override
+	public List<StructureEventListener> listenersOf(StereotypeClassElement type) {
+		return listeners.listenersOf(type);
 	}
 
 	@Override

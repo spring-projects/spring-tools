@@ -58,11 +58,7 @@ public class ApplicationModulesLabelProvider implements
 	@Override
 	public String getTypeLabel(StereotypeClassElement type) {
 
-		var result = modules.getModuleByType(type)
-				.map(it -> it.getBasePackage())
-				.map(it -> new StereotypePackageElement(it, Collections.emptySet()))
-				.map(it -> StructureViewUtil.abbreviate(it, type))
-				.orElseGet(type::getType);
+		var result = getTypeNameLabel(type.getType());
 
 		return !StructureViewUtil.hasNamedInterfaceNodesEnabled()
 				? result + modules.getModuleByType(type)
@@ -70,6 +66,19 @@ public class ApplicationModulesLabelProvider implements
 						.map(__ -> " (API)")
 						.orElse(" (internal)")
 				: result;
+	}
+
+	/**
+	 * The name of the type, abbreviated against the base package of the module it belongs to - the
+	 * type label without whether the module exposes the type, for the types nodes refer to without
+	 * standing for them, like the declaring type of an event listener.
+	 */
+	public String getTypeNameLabel(String typeName) {
+		return modules.getModuleByType(typeName)
+				.map(it -> it.getBasePackage())
+				.map(it -> new StereotypePackageElement(it, Collections.emptySet()))
+				.map(it -> StructureViewUtil.abbreviate(it, typeName))
+				.orElse(typeName);
 	}
 
 	@Override

@@ -13,6 +13,7 @@ package org.springframework.ide.vscode.boot.java.commands;
 import java.util.Collection;
 import java.util.List;
 import java.util.function.BiConsumer;
+import java.util.function.Function;
 
 import org.jmolecules.stereotype.catalog.support.AbstractStereotypeCatalog;
 import org.jmolecules.stereotype.tooling.HierarchicalNodeHandler;
@@ -74,10 +75,12 @@ public class JMoleculesStructureView {
 		// the first level: the application, delivering the root packages of the next one
 		StructureApplication application = new StructureApplication(project.getElementName(), elements.rootPackages(), packageNodes);
 
+		// abbreviated against the root package the type is in or below
+		Function<String, String> typeNameLabels = typeName -> StructureViewUtil.abbreviate(application.rootPackageOf(typeName), typeName);
+
 		var labelProvider = new SimpleLabelProvider<>(StructureApplication::name, StereotypePackageElement::getPackageName, StereotypeClassElement::getType,
 				(StereotypeMethodElement m, StereotypeClassElement __) -> m.getMethodName(), Object::toString)
-				// abbreviated against the root package the type is in or below
-				.withTypeLabel(it -> StructureViewUtil.abbreviate(application.rootPackageOf(it), it))
+				.withTypeLabel(it -> typeNameLabels.apply(it.getType()))
 				.withMethodLabel((m, c) -> elements.methodLabel(m, c))
 				.withPackageLabel((p) -> StructureViewUtil.getPackageLabel(p))
 				.withStereotypeLabel((s) -> StructureViewUtil.getStereotypeLabeler(catalog).apply(s))
@@ -92,7 +95,8 @@ public class JMoleculesStructureView {
 		};
 
 		// create json nodes to display the structure in a nice way
-		var jsonHandler = new JsonNodeHandler<StructureApplication, Object>(labelProvider, consumer, elements, sourceLinks, definitionLocator, catalog, project);
+		var jsonHandler = new JsonNodeHandler<StructureApplication, Object>(labelProvider, consumer, elements, sourceLinks, definitionLocator, catalog, project,
+				typeNameLabels);
 
 		// create the project tree and apply all the groupers from the project
 		var jsonTree = new ProjectTree<>(elements.stereotypeFactory(), catalog, jsonHandler)

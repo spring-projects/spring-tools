@@ -1,5 +1,5 @@
 /*******************************************************************************
- * Copyright (c) 2025 Broadcom
+ * Copyright (c) 2025, 2026 Broadcom
  * All rights reserved. This program and the accompanying materials
  * are made available under the terms of the Eclipse Public License v1.0
  * which accompanies this distribution, and is available at
@@ -10,12 +10,9 @@
  *******************************************************************************/
 package org.springframework.ide.vscode.boot.java.events;
 
-import java.util.Arrays;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.stream.Collectors;
 
 import org.eclipse.jdt.core.dom.ASTNode;
 import org.eclipse.jdt.core.dom.Annotation;
@@ -28,8 +25,6 @@ import org.slf4j.LoggerFactory;
 import org.springframework.ide.vscode.boot.index.SpringMetamodelIndex;
 import org.springframework.ide.vscode.boot.java.handlers.ReferenceProvider;
 import org.springframework.ide.vscode.commons.java.IJavaProject;
-import org.springframework.ide.vscode.commons.protocol.spring.AnnotationAttributeValue;
-import org.springframework.ide.vscode.commons.protocol.spring.AnnotationMetadata;
 import org.springframework.ide.vscode.commons.util.BadLocationException;
 import org.springframework.ide.vscode.commons.util.text.TextDocument;
 
@@ -67,7 +62,7 @@ public class EventReferenceProvider implements ReferenceProvider {
 					.findAny();
 
 			if (listenerElement.isPresent()) {
-				Set<String> eventTypes = getListenerEventTypes(listenerElement.get());
+				Set<String> eventTypes = listenerElement.get().getListenedEventTypes();
 				
 				List<Location> foundLocations = publishers.stream()
 					.filter(publisher -> {
@@ -101,7 +96,7 @@ public class EventReferenceProvider implements ReferenceProvider {
 					
 					List<Location> foundLocations = listeners.stream()
 						.filter(listener -> {
-							Set<String> listenerEventTypes = getListenerEventTypes(listener);
+							Set<String> listenerEventTypes = listener.getListenedEventTypes();
 							for (String listenerEventType : listenerEventTypes) {
 								if (listenerEventType.equals(eventType)) {
 									return true;
@@ -128,29 +123,6 @@ public class EventReferenceProvider implements ReferenceProvider {
 		return null;
 	}
 	
-	private Set<String> getListenerEventTypes(EventListenerIndexElement eventListenerIndexElement) {
-		AnnotationMetadata[] annotations = eventListenerIndexElement.getAnnotations();
-		if (annotations != null && annotations.length > 0) {
-			for (AnnotationMetadata annotationMetadata : annotations) {
-				Map<String, AnnotationAttributeValue[]> attributes = annotationMetadata.getAttributes();
-				if (attributes.containsKey("classes")) {
-					AnnotationAttributeValue[] annotationAttributeValues = attributes.get("classes");
-					return Arrays.stream(annotationAttributeValues)
-							.map(attributeValue -> attributeValue.getName())
-							.collect(Collectors.toSet());
-				}
-				else if (attributes.containsKey("value")) {
-					AnnotationAttributeValue[] annotationAttributeValues = attributes.get("value");
-					return Arrays.stream(annotationAttributeValues)
-							.map(attributeValue -> attributeValue.getName())
-							.collect(Collectors.toSet());
-				}
-			}
-		}
-		
-		return Set.of(eventListenerIndexElement.getEventType());
-	}
-
 	private boolean isPositionInside(Position position, Location location) {
 		boolean afterStart = position.getLine() > location.getRange().getStart().getLine()
 				|| (position.getLine() == location.getRange().getStart().getLine() && position.getCharacter() >= location.getRange().getStart().getCharacter());

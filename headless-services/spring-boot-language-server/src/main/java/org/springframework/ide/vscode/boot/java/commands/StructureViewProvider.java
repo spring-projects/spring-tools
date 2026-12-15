@@ -369,6 +369,11 @@ public class StructureViewProvider {
 	 * <p>For the trees that only ever get diffed: nodes are matched by kind and label and compared
 	 * on icon, hover and content hash, so a location is never read - while being roughly a third of
 	 * what a persisted baseline costs on disk, rewritten on every capture.
+	 *
+	 * <p>Without the event listener nodes below the types of the events they receive
+	 * ({@link JsonNodeHandler#KIND_LISTENER}) either: a baseline snapshot does not capture them, and
+	 * a listener gets diffed as a member of its own type already - below the event, it would only
+	 * show the same change a second time.
 	 */
 	public static StructureNode toComparableNode(Node node) {
 		if (node == null) {
@@ -384,7 +389,10 @@ public class StructureViewProvider {
 				stringAttribute(node, JsonNodeHandler.CONTENT_HASH),
 				null,
 				null,
-				node.getChildren().stream().map(StructureViewProvider::toComparableNode).toList());
+				node.getChildren().stream()
+						.filter(child -> !JsonNodeHandler.KIND_LISTENER.equals(child.getAttribute(JsonNodeHandler.KIND)))
+						.map(StructureViewProvider::toComparableNode)
+						.toList());
 	}
 
 	/**

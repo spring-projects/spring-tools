@@ -1,5 +1,5 @@
 /*******************************************************************************
- * Copyright (c) 2025 Broadcom
+ * Copyright (c) 2025, 2026 Broadcom
  * All rights reserved. This program and the accompanying materials
  * are made available under the terms of the Eclipse Public License v1.0
  * which accompanies this distribution, and is available at
@@ -11,10 +11,14 @@
 package org.springframework.ide.vscode.boot.java.events;
 
 import java.util.Collection;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 
 import org.eclipse.jdt.core.dom.ASTNode;
 import org.eclipse.jdt.core.dom.Annotation;
+import org.eclipse.jdt.core.dom.IAnnotationBinding;
+import org.eclipse.jdt.core.dom.IMemberValuePairBinding;
 import org.eclipse.jdt.core.dom.ITypeBinding;
 import org.eclipse.jdt.core.dom.IVariableBinding;
 import org.eclipse.jdt.core.dom.MethodDeclaration;
@@ -67,8 +71,8 @@ public class EventListenerIndexer {
 			}
 
 			context.markAsOwnIndexElement(method);
-			EventListenerIndexElement eventListenerIndexElement = new EventListenerIndexElement(eventType != null ? eventType.getQualifiedName() : "", location, containerBeanType, annotations,
-					ASTUtils.contentHash(doc, method));
+			EventListenerIndexElement eventListenerIndexElement = new EventListenerIndexElement(eventType != null ? eventType.getQualifiedName() : "", getEventClasses(node),
+					location, containerBeanType, method.getName().getIdentifier(), annotations, ASTUtils.contentHash(doc, method));
 			component.addChild(eventListenerIndexElement);
 			
 		} catch (BadLocationException e) {
@@ -96,12 +100,59 @@ public class EventListenerIndexer {
 			
 			IVariableBinding paramBinding = param.resolveBinding();
 			if (paramBinding != null) {
-				ITypeBinding paramType = paramBinding.getType();
-				return paramType != null ? paramType : null;
+				return eventTypeOf(paramBinding.getType());
 			}
 		}
 
 		return null;
+	}
+
+	/**
+	 * The event type a listener parameter of the given type receives: the type itself - or for a
+	 * type variable ({@code <E extends OrderEvent> void on(E event)}) its erasure, the leftmost
+	 * bound, which is what Spring resolves it to.
+	 */
+	public static ITypeBinding eventTypeOf(ITypeBinding parameterType) {
+		if (parameterType != null && (parameterType.isTypeVariable() || parameterType.isCapture() || parameterType.isWildcardType())) {
+			return parameterType.getErasure();
+		}
+		return parameterType;
+	}
+
+	/**
+	 * The event classes the given listener annotation lists in its {@code classes} attribute, or
+	 * else in its {@code value} attribute - whether the annotation is {@code @EventListener} itself
+	 * or one meta-annotated with it. Only class values count: another annotation's {@code value} is
+	 * no event class ({@code @MyListener("some-id")}), and neither is a class that does not resolve.
+	 */
+	public static Set<String> getEventClasses(Annotation node) {
+		IAnnotationBinding binding = node.resolveAnnotationBinding();
+		if (binding == null) {
+			return Set.of();
+		}
+
+		for (String attribute : List.of("classes", "value")) {
+			Set<String> result = new LinkedHashSet<>();
+
+			for (IMemberValuePairBinding pair : binding.getDeclaredMemberValuePairs()) {
+				if (attribute.equals(pair.getName())) {
+					Object value = pair.getValue();
+					Object[] values = value instanceof Object[] array ? array : new Object[] { value };
+
+					for (Object element : values) {
+						if (element instanceof ITypeBinding type && !type.isRecovered()) {
+							result.add(type.getQualifiedName());
+						}
+					}
+				}
+			}
+
+			if (!result.isEmpty()) {
+				return result;
+			}
+		}
+
+		return Set.of();
 	}
 
 	public static String getAnnotationTypeName(Annotation node) {

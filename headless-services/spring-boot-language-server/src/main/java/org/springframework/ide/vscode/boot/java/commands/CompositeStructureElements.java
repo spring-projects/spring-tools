@@ -44,6 +44,7 @@ import org.springframework.ide.vscode.boot.java.stereotypes.StereotypePackageEle
 public class CompositeStructureElements implements StructureElements {
 
 	private final StructureElements host;
+	private final List<StructureElements> parts;
 	private final List<StereotypeClassElement> types;
 
 	// by identity: the tree builders hand back the very instances types() returned
@@ -69,6 +70,7 @@ public class CompositeStructureElements implements StructureElements {
 		List<StructureElements> parts = new ArrayList<>();
 		parts.add(host);
 		parts.addAll(dependencies);
+		this.parts = List.copyOf(parts);
 
 		List<StereotypeClassElement> candidates = new ArrayList<>();
 		for (StructureElements part : parts) {
@@ -126,6 +128,18 @@ public class CompositeStructureElements implements StructureElements {
 	@Override
 	public List<StructureMember> membersOf(StereotypeClassElement type) {
 		return ownerOf(type).membersOf(type);
+	}
+
+	/**
+	 * The listeners of every part, not just of the type's own: an event of the host is listened to
+	 * by an included dependency, and the other way round.
+	 */
+	@Override
+	public List<StructureEventListener> listenersOf(StereotypeClassElement type) {
+		return parts.stream()
+				.flatMap(part -> part.listenersOf(type).stream())
+				.distinct()
+				.toList();
 	}
 
 	@Override

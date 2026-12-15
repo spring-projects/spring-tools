@@ -314,7 +314,8 @@ public class ComponentIndexer implements SpringComponentIndexer {
 		ITypeBinding[] parameterTypes = methodBinding.getParameterTypes();
 		if (parameterTypes != null && parameterTypes.length == 1) {
 
-			ITypeBinding eventType = parameterTypes[0];
+			// a type variable - a generic listener class - receives the events of its bound
+			ITypeBinding eventType = EventListenerIndexer.eventTypeOf(parameterTypes[0]);
 			String eventTypeFq = eventType.getQualifiedName();
 
 			DocumentRegion nodeRegion = ASTUtils.nodeRegion(doc, handleEventMethod.getName());
@@ -324,8 +325,8 @@ public class ComponentIndexer implements SpringComponentIndexer {
 			AnnotationMetadata[] handleEventMethodAnnotations = ASTUtils.getAnnotationsMetadata(annotationsOnHandleEventMethod, doc);
 
 			context.markAsOwnIndexElement(handleEventMethod);
-			EventListenerIndexElement eventElement = new EventListenerIndexElement(eventTypeFq, handleMethodLocation, typeBinding.getQualifiedName(), handleEventMethodAnnotations,
-					ASTUtils.contentHash(doc, handleEventMethod));
+			EventListenerIndexElement eventElement = new EventListenerIndexElement(eventTypeFq, Set.of(), handleMethodLocation, typeBinding.getQualifiedName(),
+					handleEventMethod.getName().getIdentifier(), handleEventMethodAnnotations, ASTUtils.contentHash(doc, handleEventMethod));
 
 			if (bean != null) {
 				bean.addChild(eventElement);

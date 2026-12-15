@@ -25,6 +25,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Function;
 import java.util.stream.Stream;
 
 import org.eclipse.lsp4j.TextDocumentIdentifier;
@@ -114,10 +115,37 @@ public class StructureParityTest {
 
 	@Test
 	void eventListeners() throws Exception {
-		Map<String, TypeView> fromJar = assertParity("test-events-indexing", Map.of());
+		Map<String, TypeView> fromJar = assertParity("test-events-indexing", Map.of(
+				"com.example.events.demo.CustomApplicationEvent: listeners"
+						+ " source=[listener: com.example.events.demo.EventListenerPerAnnotation.handleEvent(ApplicationEvent),"
+						+ " listener: com.example.events.demo.EventListenerPerInterface.onApplicationEvent(ApplicationEvent),"
+						+ " listener: com.example.events.demo.EventListenerPerInterfaceAndBeanMethod.onApplicationEvent(CustomApplicationEvent)]"
+						+ " jar=[listener: com.example.events.demo.EventListenerPerAnnotation.handleEvent(ApplicationEvent),"
+						+ " listener: com.example.events.demo.EventListenerPerInterface.onApplicationEvent(ApplicationEvent)]",
+				"an ApplicationListener that is no component - one a @Bean method registers - is indexed from source,"
+						+ " but not read from a JAR, which reads the children of components only"));
 
 		assertTrue(membersStartingWith(fromJar, "listens on: ") > 0);
 		assertTrue(membersStartingWith(fromJar, "publishes: ") > 0);
+
+		// not vacuous: the JAR side's listeners are found below the events they receive, here by a
+		// supertype - and, as the divergence above shows, the event classes of the annotation of
+		// EventListenerPerAnnotationWithAttributes replace its parameter type on both sides
+		assertEquals(List.of("listener: com.example.events.demo.CustomEventListener.handleEvent(CustomEvent)"),
+				fromJar.get("com.example.events.demo.SpecializedCustomEvent").listeners());
+	}
+
+	/**
+	 * A composed listener annotation with event classes, and a listener on a type variable - both
+	 * sides have to read the annotation's classes, and resolve the variable to its bound.
+	 */
+	@Test
+	void eventListenerVariants() throws Exception {
+		Map<String, TypeView> fromJar = assertParity("test-events-listener-variants", Map.of());
+
+		assertEquals(List.of("listener: com.example.events.variants.OrderListeners.onAnyOrderEvent(OrderEvent)",
+				"listener: com.example.events.variants.OrderListeners.onPlaced()"),
+				fromJar.get("com.example.events.variants.OrderPlaced").listeners());
 	}
 
 	@Test
@@ -209,7 +237,11 @@ public class StructureParityTest {
 		return fromJar;
 	}
 
-	private record TypeView(List<String> methods, List<String> members) {
+	/**
+	 * @param listeners the labels of the event listeners below the type, unabbreviated and ordered -
+	 *        as the tree orders them, since they come from all over the index
+	 */
+	private record TypeView(List<String> methods, List<String> members, List<String> listeners) {
 	}
 
 	private static Map<String, TypeView> views(StructureElements elements, List<StereotypeClassElement> types) {
@@ -217,7 +249,8 @@ public class StructureParityTest {
 		for (StereotypeClassElement type : types) {
 			List<String> methods = type.getMethods().stream().map(method -> elements.methodLabel(method, type)).toList();
 			List<String> members = elements.membersOf(type).stream().map(StructureMember::label).toList();
-			result.put(type.getType(), new TypeView(methods, members));
+			List<String> listeners = elements.listenersOf(type).stream().map(listener -> listener.label(Function.identity())).sorted().toList();
+			result.put(type.getType(), new TypeView(methods, members, listeners));
 		}
 		return result;
 	}
@@ -241,6 +274,9 @@ public class StructureParityTest {
 			}
 			if (!source.members().equals(jar.members())) {
 				result.add(type + ": members source=" + source.members() + " jar=" + jar.members());
+			}
+			if (!source.listeners().equals(jar.listeners())) {
+				result.add(type + ": listeners source=" + source.listeners() + " jar=" + jar.listeners());
 			}
 		}
 

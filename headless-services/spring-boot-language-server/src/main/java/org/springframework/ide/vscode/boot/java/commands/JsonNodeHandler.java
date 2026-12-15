@@ -21,6 +21,7 @@ import java.net.URISyntaxException;
 import java.net.URL;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -29,6 +30,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
+import java.util.function.Function;
 
 import org.eclipse.lsp4j.Location;
 import org.eclipse.lsp4j.Position;
@@ -145,6 +147,13 @@ public class JsonNodeHandler<A, C> implements NodeHandler<A, StereotypePackageEl
 	public static final String KIND_METHOD = "method";
 	public static final String KIND_CUSTOM = "custom";
 
+	/**
+	 * An event listener below the type of an event it receives - not an element of that type, but a
+	 * reference to a listener method elsewhere (see {@link StructureElements#listenersOf}). Left out
+	 * of the trees a baseline is diffed with ({@link StructureViewProvider#toComparableNode}).
+	 */
+	public static final String KIND_LISTENER = "listener";
+
 	private final Node root;
 	private final LabelProvider<A, StereotypePackageElement, StereotypeClassElement, StereotypeMethodElement, C> labels;
 	private final BiConsumer<Node, C> customHandler;
@@ -152,19 +161,25 @@ public class JsonNodeHandler<A, C> implements NodeHandler<A, StereotypePackageEl
 	private final SourceLinks sourceLinks;
 	private final StereotypeDefinitionLocator definitionLocator;
 	private final IJavaProject project;
+	private final Function<String, String> typeNameLabels;
 
 	private Node current;
 	private StereotypeCatalog catalog;
 
+	/**
+	 * @param typeNameLabels the label of a type by its name, as the tree labels types - for the types
+	 *        nodes refer to without standing for them, like the declaring type of an event listener
+	 */
 	public JsonNodeHandler(LabelProvider<A, StereotypePackageElement, StereotypeClassElement, StereotypeMethodElement, C> labels, BiConsumer<Node, C> customHandler,
 			StructureElements elements, SourceLinks sourceLinks, StereotypeDefinitionLocator definitionLocator,
-			StereotypeCatalog catalog, IJavaProject project) {
+			StereotypeCatalog catalog, IJavaProject project, Function<String, String> typeNameLabels) {
 		this.labels = labels;
 		this.elements = elements;
 		this.customHandler = customHandler;
 		this.sourceLinks = sourceLinks;
 		this.definitionLocator = definitionLocator;
 		this.project = project;
+		this.typeNameLabels = typeNameLabels;
 
 		this.root = new Node(null);
 		this.current = root;
@@ -305,6 +320,31 @@ public class JsonNodeHandler<A, C> implements NodeHandler<A, StereotypePackageEl
 
 			result.add(childNode);
 		});
+
+		// ordered by label: the listeners come from all over the index, in no particular order
+		Map<Object, Integer> listenerIds = new HashMap<>();
+		elements.listenersOf(type).stream()
+			.map(listener -> new Node(parent)
+					.withAttribute(TEXT, listener.label(typeNameLabels))
+					.withAttribute(LOCATION, listener.location())
+					.withAttribute(JAVA_ELEMENT, javaElementOf(listener.location(), listener.bindingKey()))
+					.withAttribute(ICON, StereotypeIcons.getIcon(StereotypeIcons.LISTENER_KEY))
+					.withAttribute(KIND, KIND_LISTENER))
+			.sorted(Comparator.comparing(node -> (String) node.getAttribute(TEXT)))
+			.forEach(childNode -> {
+				assignNodeId(childNode, parent);
+
+				// two listeners with the same label and nothing else to tell them apart by - overloads
+				// read from a JAR, without a location, and without a binding key to open them by - still
+				// need ids of their own, or clients take them for one and the same node
+				Object id = childNode.getAttribute(NODE_ID);
+				int occurrence = listenerIds.merge(id, 1, Integer::sum);
+				if (occurrence > 1) {
+					childNode.withAttribute(NODE_ID, id + "#" + occurrence);
+				}
+
+				result.add(childNode);
+			});
 
 		return result;
 	}

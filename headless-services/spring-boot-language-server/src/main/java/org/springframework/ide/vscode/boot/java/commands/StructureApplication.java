@@ -55,8 +55,16 @@ public record StructureApplication(String name, List<StereotypePackageElement> r
 	 * is only for a type that was not among them.
 	 */
 	public StereotypePackageElement rootPackageOf(StereotypeClassElement type) {
+		return rootPackageOf(type.getType());
+	}
+
+	/**
+	 * As {@link #rootPackageOf(StereotypeClassElement)}, for a type by its name - one that need not
+	 * be among the tree's types at all, like the declaring type of an event listener.
+	 */
+	public StereotypePackageElement rootPackageOf(String typeName) {
 		for (StereotypePackageElement rootPackage : rootPackages) {
-			if (StructureViewUtil.isInPackage(type.getType(), rootPackage.getPackageName())) {
+			if (StructureViewUtil.isInPackage(typeName, rootPackage.getPackageName())) {
 				return rootPackage;
 			}
 		}

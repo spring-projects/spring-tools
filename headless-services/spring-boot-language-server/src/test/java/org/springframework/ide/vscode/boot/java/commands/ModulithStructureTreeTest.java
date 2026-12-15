@@ -10,13 +10,17 @@
  *******************************************************************************/
 package org.springframework.ide.vscode.boot.java.commands;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.ide.vscode.boot.java.commands.StructureTreeTestFixture.findNode;
 
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Predicate;
 
 import org.eclipse.lsp4j.TextDocumentIdentifier;
 import org.junit.jupiter.api.BeforeEach;
@@ -112,6 +116,28 @@ public class ModulithStructureTreeTest {
 				"expected at least one type under the order module");
 		assertTrue(countDescendants(inventoryPackage, JsonNodeHandler.KIND_TYPE) > 0,
 				"expected at least one type under the inventory module");
+
+		// GH-2110: the @ApplicationModuleListener of the inventory module below the order module's
+		// event - its type abbreviated against the base package of its module, as the tree's types are
+		List<Node> orderCompleted = new ArrayList<>();
+		collect(orderPackage, node -> JsonNodeHandler.KIND_TYPE.equals(node.getAttribute(JsonNodeHandler.KIND))
+				&& String.valueOf(node.getAttribute(JsonNodeHandler.TEXT)).contains(".OrderCompleted"), orderCompleted);
+		assertFalse(orderCompleted.isEmpty(), "expected the OrderCompleted event below the order module");
+
+		for (Node event : orderCompleted) {
+			List<String> listeners = event.getChildren().stream()
+					.filter(child -> JsonNodeHandler.KIND_LISTENER.equals(child.getAttribute(JsonNodeHandler.KIND)))
+					.map(child -> String.valueOf(child.getAttribute(JsonNodeHandler.TEXT)))
+					.toList();
+			assertEquals(List.of("listener: o.e.i.InventoryManagement.on(OrderCompleted)"), listeners);
+		}
+	}
+
+	private static void collect(Node node, Predicate<Node> matches, List<Node> result) {
+		if (matches.test(node)) {
+			result.add(node);
+		}
+		node.getChildren().forEach(child -> collect(child, matches, result));
 	}
 
 	private static int countDescendants(Node node, String kind) {

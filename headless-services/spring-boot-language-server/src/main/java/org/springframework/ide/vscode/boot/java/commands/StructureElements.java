@@ -75,6 +75,22 @@ public interface StructureElements {
 	List<StructureMember> membersOf(StereotypeClassElement type);
 
 	/**
+	 * The event listeners receiving the events of the given type - listening on the type itself or
+	 * on one of its supertypes - shown below the type's node (GH-2110). Any type gets them, not just
+	 * the ones with an event stereotype: Spring publishes any object as an event.
+	 *
+	 * <p>Not part of a baseline snapshot, and left out of the trees a baseline is diffed with (see
+	 * {@link StructureViewProvider#toComparableNode}): a listener is diffed as a member of its own
+	 * type already, so it would only show the same change twice.
+	 *
+	 * @return the listeners among these elements - a composite answers with those of all of its
+	 *         parts, whichever part the type itself belongs to
+	 */
+	default List<StructureEventListener> listenersOf(StereotypeClassElement type) {
+		return List.of();
+	}
+
+	/**
 	 * The stereotype factory to resolve a package's, type's or method's stereotypes with.
 	 */
 	StereotypeFactory<StereotypePackageElement, StereotypeClassElement, StereotypeMethodElement> stereotypeFactory();

@@ -1,5 +1,5 @@
 /*******************************************************************************
- * Copyright (c) 2025 Broadcom, Inc.
+ * Copyright (c) 2025, 2026 Broadcom, Inc.
  * All rights reserved. This program and the accompanying materials
  * are made available under the terms of the Eclipse Public License v1.0
  * which accompanies this distribution, and is available at
@@ -23,6 +23,12 @@ public class StereotypeIcons {
 	public static final String PACKAGES_KEY = "Packages";
 	public static final String METHOD_KEY = "Method";
 	public static final String TYPE_KEY = "Type";
+
+	/**
+	 * An event listener shown below the type of an event it receives - the icon of the
+	 * {@code spring.EventListener} stereotype.
+	 */
+	public static final String LISTENER_KEY = "Listener";
 	
 	private static final Map<String, String> ICONS = Map.ofEntries(
 
@@ -73,6 +79,7 @@ public class StereotypeIcons {
 			Map.entry(PACKAGES_KEY, "package"),
 			Map.entry(METHOD_KEY, "symbol-method"),
 			Map.entry(TYPE_KEY, "symbol-class"),
+			Map.entry(LISTENER_KEY, "callhierarchy-incoming"),
 
 			Map.entry("Stereotype", "record")
 	);

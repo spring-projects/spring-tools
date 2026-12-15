@@ -11,14 +11,18 @@
 package org.springframework.ide.vscode.boot.java.commands;
 
 import java.util.List;
+import java.util.function.Supplier;
 
 import org.jmolecules.stereotype.api.StereotypeFactory;
 import org.jmolecules.stereotype.catalog.support.AbstractStereotypeCatalog;
+import org.springframework.ide.vscode.boot.java.events.EventListenerIndexElement;
 import org.springframework.ide.vscode.boot.java.stereotypes.IndexBasedStereotypeFactory;
 import org.springframework.ide.vscode.boot.java.stereotypes.StereotypeClassElement;
 import org.springframework.ide.vscode.boot.java.stereotypes.StereotypeMethodElement;
 import org.springframework.ide.vscode.boot.java.stereotypes.StereotypePackageElement;
 import org.springframework.ide.vscode.commons.java.IJavaProject;
+
+import com.google.common.base.Suppliers;
 
 /**
  * {@link StructureElements} backed by the live, in-memory Spring index (via
@@ -42,11 +46,17 @@ public class IndexStructureElements implements StructureElements {
 	private final CachedSpringMetamodelIndex springIndex;
 	private final StereotypeFactory<StereotypePackageElement, StereotypeClassElement, StereotypeMethodElement> factory;
 
+	// the project's listeners, looked up once per tree - and only for a tree that asks for them
+	private final Supplier<EventListenerLookup> listeners;
+
 	public IndexStructureElements(IJavaProject project, CachedSpringMetamodelIndex springIndex,
 			StereotypeFactory<StereotypePackageElement, StereotypeClassElement, StereotypeMethodElement> factory) {
 		this.project = project;
 		this.springIndex = springIndex;
 		this.factory = StereotypeFactory.caching(factory);
+		this.listeners = Suppliers.memoize(() -> new EventListenerLookup(
+				springIndex.getNodesOfType(project.getElementName(), EventListenerIndexElement.class),
+				element -> StructureEventListener.of(element, element.getLocation(), null)));
 	}
 
 	/**
@@ -94,6 +104,11 @@ public class IndexStructureElements implements StructureElements {
 		return StructureViewUtil.membersOf(springIndex, type).stream()
 				.map(symbolElement -> StructureMember.of(symbolElement, docUri))
 				.toList();
+	}
+
+	@Override
+	public List<StructureEventListener> listenersOf(StereotypeClassElement type) {
+		return listeners.get().listenersOf(type);
 	}
 
 	@Override

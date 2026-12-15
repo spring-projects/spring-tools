@@ -146,11 +146,18 @@ public class StructureViewUtil {
 	}
 
 	public static String abbreviate(StereotypePackageElement mainApplicationPackage, StereotypeClassElement it) {
+		return abbreviate(mainApplicationPackage, it.getType());
+	}
+
+	/**
+	 * As {@link #abbreviate(StereotypePackageElement, StereotypeClassElement)}, for a type by its name.
+	 */
+	public static String abbreviate(StereotypePackageElement mainApplicationPackage, String typeName) {
 		if (mainApplicationPackage == null || mainApplicationPackage.getPackageName() == null || mainApplicationPackage.getPackageName().isBlank()) {
-			return it.getType();
+			return typeName;
 		}
 		else {
-			return LabelUtils.abbreviate(it.getType(), mainApplicationPackage.getPackageName());
+			return LabelUtils.abbreviate(typeName, mainApplicationPackage.getPackageName());
 		}
 	}
 	

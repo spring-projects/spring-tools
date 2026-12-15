@@ -1,5 +1,5 @@
 /*******************************************************************************
- * Copyright (c) 2025 Broadcom, Inc.
+ * Copyright (c) 2025, 2026 Broadcom, Inc.
  * All rights reserved. This program and the accompanying materials
  * are made available under the terms of the Eclipse Public License v1.0
  * which accompanies this distribution, and is available at
@@ -35,7 +35,11 @@ public class ApplicationModules {
 	}
 
 	public Optional<ApplicationModule> getModuleByType(StereotypeClassElement type) {
-		return modules.getModuleForType(type.getType()).map(ApplicationModule::new);
+		return getModuleByType(type.getType());
+	}
+
+	public Optional<ApplicationModule> getModuleByType(String typeName) {
+		return modules.getModuleForType(typeName).map(ApplicationModule::new);
 	}
 
 	public Stream<ApplicationModule> stream() {

@@ -28,7 +28,8 @@ import org.springframework.ide.vscode.commons.protocol.spring.DefaultValues;
 
 /**
  * Which listeners {@link EventListenerLookup} finds for a type, and how
- * {@link StructureEventListener} labels them (GH-2110).
+ * {@link StructureEventListener} labels them - in the structure view (GH-2110) and in the code
+ * lenses above an event type (GH-2109).
  *
  * @author Martin Lippert
  */
@@ -37,6 +38,7 @@ public class EventListenerLookupTest {
 	private static final String ORDER_COMPLETED = "com.example.order.OrderCompleted";
 	private static final String DOMAIN_EVENT = "com.example.DomainEvent";
 	private static final String APPLICATION_EVENT = "org.springframework.context.ApplicationEvent";
+	private static final String PAYLOAD_EVENT = "org.springframework.context.PayloadApplicationEvent";
 
 	@Test
 	void listenersOnTheTypeItself() {
@@ -123,11 +125,80 @@ public class EventListenerLookupTest {
 		assertEquals(List.of(), lookup(listener).listenersOf(type(ORDER_COMPLETED, Object.class.getName())));
 	}
 
+	/**
+	 * Spring wraps a published object that is no {@code ApplicationEvent} into a
+	 * {@code PayloadApplicationEvent} - and matches its type argument exactly: a listener on the
+	 * payload events of a type doesn't receive those of its subtypes.
+	 */
+	@Test
+	void listenersOnThePayloadEventsOfExactlyTheType() {
+		EventListenerIndexElement listener = listener("com.example.inventory.Inventory", "on", PAYLOAD_EVENT + "<" + ORDER_COMPLETED + ">");
+
+		EventListenerLookup lookup = lookup(listener);
+
+		assertEquals(expected(listener), found(lookup.listenersOf(type(ORDER_COMPLETED))));
+		assertEquals(List.of(), lookup.listenersOf(type("com.example.order.SpecialOrderCompleted", ORDER_COMPLETED)));
+	}
+
+	@Test
+	void listenersOnThePayloadEventsOfATypeAndItsSubtypes() {
+		EventListenerIndexElement listener = listener("com.example.audit.AuditLog", "record", PAYLOAD_EVENT + "<? extends " + DOMAIN_EVENT + ">");
+
+		EventListenerLookup lookup = lookup(listener);
+
+		assertEquals(expected(listener), found(lookup.listenersOf(type(DOMAIN_EVENT))));
+		assertEquals(expected(listener), found(lookup.listenersOf(type(ORDER_COMPLETED, DOMAIN_EVENT))));
+	}
+
+	/**
+	 * The payload type's own type arguments don't matter, and neither does how its nested types are
+	 * separated.
+	 */
+	@Test
+	void payloadTypesAreComparedLikeOtherTypes() {
+		EventListenerIndexElement listener = listener("com.example.inventory.Inventory", "on",
+				PAYLOAD_EVENT + "<com.example.Envelope<java.util.Map<java.lang.String,java.lang.Integer>>.Opened>");
+
+		assertEquals(expected(listener), found(lookup(listener).listenersOf(type("com.example.Envelope$Opened"))));
+	}
+
+	/**
+	 * A listener on all payload events says as much about a type as one on {@code Object} - and one
+	 * with a lower bound would be shown above the supertypes of the bound, which is left for later.
+	 */
+	@Test
+	void listenersOnAllPayloadEventsAreLeftOut() {
+		EventListenerIndexElement raw = listener("com.example.audit.AuditLog", "raw", PAYLOAD_EVENT);
+		EventListenerIndexElement wildcard = listener("com.example.audit.AuditLog", "wildcard", PAYLOAD_EVENT + "<?>");
+		EventListenerIndexElement object = listener("com.example.audit.AuditLog", "object", PAYLOAD_EVENT + "<java.lang.Object>");
+		EventListenerIndexElement lowerBound = listener("com.example.audit.AuditLog", "lowerBound", PAYLOAD_EVENT + "<? super " + ORDER_COMPLETED + ">");
+
+		EventListenerLookup lookup = lookup(raw, wildcard, object, lowerBound);
+
+		assertEquals(List.of(), lookup.listenersOf(type(ORDER_COMPLETED, DOMAIN_EVENT, Object.class.getName())));
+	}
+
 	@Test
 	void aListenerMatchingTheTypeInSeveralWaysIsThereOnce() {
 		EventListenerIndexElement listener = listener("com.example.audit.AuditLog", "record", "", ORDER_COMPLETED, DOMAIN_EVENT);
 
 		assertEquals(expected(listener), found(lookup(listener).listenersOf(type(ORDER_COMPLETED, DOMAIN_EVENT))));
+	}
+
+	/**
+	 * What the code lenses above an event type look the listeners up by: the type's name and its
+	 * supertypes as the editor has them - those of a type without any just {@code null}.
+	 */
+	@Test
+	void listenersByTypeNameAndSupertypes() {
+		EventListenerIndexElement onEvent = listener("com.example.inventory.Inventory", "on", "com.example.order.Order.Completed");
+		EventListenerIndexElement onSupertype = listener("com.example.audit.AuditLog", "record", DOMAIN_EVENT);
+
+		EventListenerLookup lookup = lookup(onEvent, onSupertype);
+
+		assertEquals(expected(onEvent, onSupertype), found(lookup.listenersOf("com.example.order.Order$Completed", Set.of(DOMAIN_EVENT))));
+		assertEquals(expected(onEvent), found(lookup.listenersOf("com.example.order.Order$Completed", null)));
+		assertEquals(List.of(), lookup.listenersOf(null, null));
 	}
 
 	@Test
@@ -137,6 +208,16 @@ public class EventListenerLookupTest {
 		assertEquals("listener: c.e.i.Inventory.on(OrderCompleted)", listener.label(name -> "c.e.i.Inventory"));
 		assertEquals("listener: Inventory.on(EntityCreated)",
 				new StructureEventListener("Inventory", "on", "com.example.EntityCreated<com.example.order.Order>", null, null).label(Function.identity()));
+	}
+
+	/**
+	 * The code lenses above an event type label the declaring type by its simple name.
+	 */
+	@Test
+	void labelWithSimpleTypeNames() {
+		StructureEventListener listener = new StructureEventListener("com.example.inventory.Inventory.Listeners", "on", ORDER_COMPLETED, null, null);
+
+		assertEquals("listener: Listeners.on(OrderCompleted)", listener.label(StructureEventListener::simpleName));
 	}
 
 	@Test

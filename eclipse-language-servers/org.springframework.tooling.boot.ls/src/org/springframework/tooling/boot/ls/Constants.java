@@ -64,6 +64,8 @@ public class Constants {
 	
 	public static final String PREF_CODELENS_WEB_CONFIGS_ON_CONTROLLER_CLASSES = "boot-java.java.codelens-web-configs-on-controller-classes";
 
+	public static final String PREF_CODELENS_EVENT_LISTENERS_ON_EVENTS = "boot-java.java.codelens-event-listeners-on-events";
+
 	public static final String PREF_DATA_QUERY_MULTILINE = "boot-java.code-action.data-query-multiline";
 
 	public static final String PREF_STRUCTURE_GIT_BASELINE_ENABLED = "boot-java.structure.git-baseline-enabled";

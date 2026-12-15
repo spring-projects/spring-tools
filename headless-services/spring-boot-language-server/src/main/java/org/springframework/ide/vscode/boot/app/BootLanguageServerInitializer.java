@@ -27,6 +27,7 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.ApplicationContext;
 import org.springframework.ide.vscode.boot.factories.SpringFactoriesLanguageServerComponents;
 import org.springframework.ide.vscode.boot.factories.SpringFactoriesReconcileEngine;
+import org.springframework.ide.vscode.boot.app.BootJavaConfig.CodeLensSettings;
 import org.springframework.ide.vscode.boot.index.cache.IndexCache;
 import org.springframework.ide.vscode.boot.java.BootJavaLanguageServerComponents;
 import org.springframework.ide.vscode.boot.java.data.jpa.queries.HqlSemanticTokens;
@@ -201,11 +202,15 @@ public class BootLanguageServerInitializer implements InitializingBean {
 	private void refreshAfterFeatureFlagsChange() {
 		// the refresh requests don't block, so they are sent right away (and not via the async runner,
 		// which configuration changes might be waiting on)
-		if (server.getWorkspaceService().supportsCodeLensRefresh()) {
-			server.getClient().refreshCodeLenses();
-		}
+		refreshCodeLenses();
 		if (server.getWorkspaceService().supportsSemanticTokensRefresh()) {
 			server.getClient().refreshSemanticTokens();
+		}
+	}
+
+	private void refreshCodeLenses() {
+		if (server.getWorkspaceService().supportsCodeLensRefresh()) {
+			server.getClient().refreshCodeLenses();
 		}
 	}
 
@@ -228,14 +233,23 @@ public class BootLanguageServerInitializer implements InitializingBean {
 //			ServerUtils.listenToClassFileChanges(server.getWorkspaceService().getFileObserver(), projectFinder, project -> validateAll(components, server, project));
 		});
 		AtomicReference<Set<FeatureFlag>> disabledFeatures = new AtomicReference<>(config.getDisabledFeatures());
+		AtomicReference<CodeLensSettings> codeLensSettings = new AtomicReference<>(config.getCodeLensSettings());
 		config.addListener(evt -> {
 			if (server.getClient() != null) {
 				server.getClient().refreshInlayHints();
 				
 				// code lenses and semantic tokens are not re-requested by the client on their own
 				Set<FeatureFlag> newDisabledFeatures = config.getDisabledFeatures();
-				if (!newDisabledFeatures.equals(disabledFeatures.getAndSet(newDisabledFeatures))) {
+				boolean featureFlagsChanged = !newDisabledFeatures.equals(disabledFeatures.getAndSet(newDisabledFeatures));
+
+				CodeLensSettings newCodeLensSettings = config.getCodeLensSettings();
+				boolean codeLensSettingsChanged = !newCodeLensSettings.equals(codeLensSettings.getAndSet(newCodeLensSettings));
+
+				if (featureFlagsChanged) {
 					refreshAfterFeatureFlagsChange();
+				}
+				else if (codeLensSettingsChanged) {
+					refreshCodeLenses();
 				}
 			}
 			

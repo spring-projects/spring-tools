@@ -17,7 +17,9 @@ import org.springframework.ide.vscode.boot.java.events.EventListenerIndexElement
 
 /**
  * An event listener the structure view shows below the type of an event it receives, as a node
- * that navigates to the listener method. See {@link StructureElements#listenersOf}.
+ * that navigates to the listener method. See {@link StructureElements#listenersOf}. The code lenses
+ * above an event type in the editor show the same listeners - with the declaring type labelled by
+ * its simple name rather than the way the tree labels types.
  *
  * <p>Unlike a {@link StructureMember}, not something the type declares, but a reference to a
  * method of another type - typically in another file, or even in an included dependency.
@@ -75,7 +77,7 @@ public record StructureEventListener(String declaringType, String methodName, St
 	 * The simple name of a JDT-style qualified type name, without type arguments -
 	 * {@code PayloadApplicationEvent} for {@code org.springframework.context.PayloadApplicationEvent<com.example.Foo>}.
 	 */
-	static String simpleName(String typeName) {
+	public static String simpleName(String typeName) {
 		if (typeName == null) {
 			return "";
 		}

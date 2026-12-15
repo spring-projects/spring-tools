@@ -41,6 +41,7 @@ import org.springframework.ide.vscode.boot.java.beans.QualifierReferencesProvide
 import org.springframework.ide.vscode.boot.java.conditionals.ConditionalsLiveHoverProvider;
 import org.springframework.ide.vscode.boot.java.data.DataRepositoryAotMetadataCodeLensProvider;
 import org.springframework.ide.vscode.boot.java.data.DataRepositoryAotMetadataService;
+import org.springframework.ide.vscode.boot.java.events.EventListenerCodeLensProvider;
 import org.springframework.ide.vscode.boot.java.events.EventReferenceProvider;
 import org.springframework.ide.vscode.boot.java.handlers.BootJavaCodeActionProvider;
 import org.springframework.ide.vscode.boot.java.handlers.BootJavaCodeLensEngine;
@@ -54,6 +55,7 @@ import org.springframework.ide.vscode.boot.java.handlers.CopilotCodeLensProvider
 import org.springframework.ide.vscode.boot.java.handlers.HighlightProvider;
 import org.springframework.ide.vscode.boot.java.handlers.RouterFunctionCodeLensProvider;
 import org.springframework.ide.vscode.boot.java.handlers.HoverProvider;
+import org.springframework.ide.vscode.boot.java.handlers.IndexUpdateCodeLensRefresh;
 import org.springframework.ide.vscode.boot.java.handlers.ReferenceProvider;
 import org.springframework.ide.vscode.boot.java.links.SourceLinks;
 import org.springframework.ide.vscode.boot.java.livehover.ActiveProfilesProvider;
@@ -326,12 +328,15 @@ public class BootJavaLanguageServerComponents implements LanguageServerComponent
 			SpelSemanticTokens spelSemanticTokens, DataRepositoryAotMetadataService repositoryAotMetadataService, JdtRefactorings jdtRefactorings,
 			BootJavaConfig config, SpringSymbolIndex springSymbolIndex) {
 
+		IndexUpdateCodeLensRefresh codeLensRefresh = new IndexUpdateCodeLensRefresh(server, springSymbolIndex);
+
 		Collection<CodeLensProvider> codeLensProvider = new ArrayList<>();
 		codeLensProvider.add(onlyWhen(config, FeatureFlag.WEBFLUX_HANDLER_CODE_LENS, new WebfluxHandlerCodeLensProvider(springIndex)));
 		codeLensProvider.add(onlyWhen(config, FeatureFlag.AI_ASSISTANT_CODE_LENS, new CopilotCodeLensProvider(projectFinder, server, spelSemanticTokens)));
 		codeLensProvider.add(onlyWhen(config, FeatureFlag.ROUTER_FUNCTION_CODE_LENS, new RouterFunctionCodeLensProvider()));
 		codeLensProvider.add(onlyWhen(config, FeatureFlag.DATA_QUERY_AOT_CODE_LENS, new DataRepositoryAotMetadataCodeLensProvider(server, projectFinder, repositoryAotMetadataService, jdtRefactorings, config)));
-		codeLensProvider.add(onlyWhen(config, FeatureFlag.WEB_CONFIG_CODE_LENS, new WebConfigCodeLensProvider(projectFinder, springIndex, config, server, springSymbolIndex)));
+		codeLensProvider.add(onlyWhen(config, FeatureFlag.WEB_CONFIG_CODE_LENS, new WebConfigCodeLensProvider(projectFinder, springIndex, config, codeLensRefresh)));
+		codeLensProvider.add(onlyWhen(config, FeatureFlag.EVENT_LISTENER_CODE_LENS, new EventListenerCodeLensProvider(projectFinder, springIndex, config, codeLensRefresh)));
 
 		return new BootJavaCodeLensEngine(this, codeLensProvider);
 	}

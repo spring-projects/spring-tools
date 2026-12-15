@@ -277,6 +277,23 @@ public class BootJavaConfig implements InitializingBean {
 		return Boolean.TRUE.equals(b);
 	}
 
+	public boolean isEnabledCodeLensForEventListeners() {
+		Boolean b = settings.getBoolean("boot-java", "java", "codelens-event-listeners-on-events");
+		return Boolean.TRUE.equals(b);
+	}
+
+	/**
+	 * Which of the code lenses that have a setting of their own are turned on. Clients don't ask for
+	 * the code lenses again when one of these settings changes, so the language server has to tell
+	 * them to - see {@code BootLanguageServerInitializer}.
+	 */
+	public CodeLensSettings getCodeLensSettings() {
+		return new CodeLensSettings(isEnabledCodeLensOverDataQueryMethods(), isEnabledCodeLensForWebConfigs(), isEnabledCodeLensForEventListeners());
+	}
+
+	public record CodeLensSettings(boolean dataQueryMethods, boolean webConfigs, boolean eventListeners) {
+	}
+
 	/**
 	 * Whether the logical structure view automatically captures and refreshes a diff baseline from
 	 * git activity (see {@code GitBaselineTracker}). Defaults to off: the user is asked whether to

@@ -134,6 +134,9 @@ public enum FeatureFlag {
 	/** Code lens with web config details on controller classes */
 	WEB_CONFIG_CODE_LENS("web-config-code-lens"),
 
+	/** Code lenses with the event listeners on event types */
+	EVENT_LISTENER_CODE_LENS("event-listener-code-lens"),
+
 	/*
 	 * ==========================================================================
 	 * Java files - Document highlights

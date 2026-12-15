@@ -66,6 +66,7 @@ It is an object that maps a feature id to `true` (on) or `false` (off):
 | `router-function-code-lens` | Code lens on functional router methods to convert them to the builder pattern |
 | `data-query-aot-code-lens` | Code lens with the AOT generated query on Spring Data query methods |
 | `web-config-code-lens` | Code lens with web config details on controller classes |
+| `event-listener-code-lens` | Code lenses with the event listeners on event types |
 
 ### Document highlights
 

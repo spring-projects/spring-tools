@@ -71,6 +71,9 @@ public class BootJavaPreferencesPage extends FieldEditorPreferencePage implement
 		
 		// Show Web Config code lens
 		addField(new BooleanFieldEditor(Constants.PREF_CODELENS_WEB_CONFIGS_ON_CONTROLLER_CLASSES, "Show CodeLens with Web Config Details for controllers", fieldEditorParent));
+
+		// Show event listeners code lens
+		addField(new BooleanFieldEditor(Constants.PREF_CODELENS_EVENT_LISTENERS_ON_EVENTS, "Show CodeLens with the event listeners on event types", fieldEditorParent));
 		
 		// Experimental Beans tree 
 		addField(new BooleanFieldEditor(Constants.PREF_BEANS_STRUCTURE_TREE, "Beans structure tree in the outline view (experimental)", fieldEditorParent));

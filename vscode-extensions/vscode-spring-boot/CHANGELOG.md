@@ -2,6 +2,7 @@
 
 #### all fixes and improvements in detail
 
+* _(Spring Boot)_ [structure view] do not include generated sources [#2136](https://github.com/spring-projects/spring-tools/issues/2136)
 * _(Spring Boot)_ Spring Data AOT CodeLens not showing for a query method [#2127](https://github.com/spring-projects/spring-tools/issues/2127)
 
 ## 2026-12-09 (5.5.0 RELEASE, incl. language servers version 2.5.0)

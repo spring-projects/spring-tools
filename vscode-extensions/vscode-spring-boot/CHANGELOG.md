@@ -2,6 +2,7 @@
 
 #### all fixes and improvements in detail
 
+* _(Spring Boot)_ Live data over JMX fails with JSONException: JSONObject["mappings"] not found when app uses spring-cloud-starter-bootstrap [#2137](https://github.com/spring-projects/spring-tools/issues/2137)
 * _(Spring Boot)_ [structure view] do not include generated sources [#2136](https://github.com/spring-projects/spring-tools/issues/2136)
 * _(Spring Boot)_ Spring Data AOT CodeLens not showing for a query method [#2127](https://github.com/spring-projects/spring-tools/issues/2127)
 * _(Spring Boot)_ [structure view] show event listeners below domain events [#2110](https://github.com/spring-projects/spring-tools/issues/2110)

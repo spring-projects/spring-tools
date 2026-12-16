@@ -1,5 +1,5 @@
 /*******************************************************************************
- * Copyright (c) 2017 Pivotal, Inc.
+ * Copyright (c) 2017, 2026 Pivotal, Inc.
  * All rights reserved. This program and the accompanying materials
  * are made available under the terms of the Eclipse Public License v1.0
  * which accompanies this distribution, and is available at
@@ -132,8 +132,12 @@ public class LiveBeansModel {
 
 			mainObject = mainObject.getJSONObject("contexts");
 			for (String contextId : mainObject.keySet()) {
-				JSONObject contextObject = mainObject.getJSONObject(contextId);
-				JSONObject beansObject = contextObject.getJSONObject("beans");
+				JSONObject contextObject = mainObject.optJSONObject(contextId);
+				JSONObject beansObject = contextObject != null ? contextObject.optJSONObject("beans") : null;
+				if (beansObject == null) {
+					// contexts without beans may have no 'beans' key (empty content is omitted via JMX)
+					continue;
+				}
 				for (String id : beansObject.keySet()) {
 					JSONObject beanObject = beansObject.getJSONObject(id);
 					LiveBean bean = parseBean(id, contextId, beanObject);

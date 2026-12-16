@@ -1,5 +1,5 @@
 /*******************************************************************************
- * Copyright (c) 2017, 2024 Pivotal, Inc.
+ * Copyright (c) 2017, 2026 Pivotal, Inc.
  * All rights reserved. This program and the accompanying materials
  * are made available under the terms of the Eclipse Public License v1.0
  * which accompanies this distribution, and is available at
@@ -11,7 +11,6 @@
 package org.springframework.ide.vscode.boot.java.livehover.v2;
 
 import java.util.ArrayList;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Optional;
 
@@ -50,22 +49,25 @@ public class LiveConditionalParser {
 			List<LiveConditional> allConditionals = new ArrayList<>();
 			if (StringUtil.hasText(autoConfigRecord)) {
 				JSONObject autoConfigReport = new JSONObject(autoConfigRecord);
-				if (autoConfigReport.has("contexts")) {
-					//more recently the report is nested inside an 'application' context, but the name of the node depends on the app
-					
-					JSONObject contexts = autoConfigReport.getJSONObject("contexts");
-					Iterator<String> keys = contexts.keys();
-					if (keys.hasNext()) {
-						autoConfigReport = contexts.getJSONObject(keys.next());
+				List<JSONObject> reports = new ArrayList<>();
+				JSONObject contexts = autoConfigReport.optJSONObject("contexts");
+				if (contexts != null) {
+					// more recently the report is nested inside a context per application context, but the name of the node depends on the app.
+					// There can be multiple contexts (e.g. an empty 'bootstrap' context), so all of them are taken into account
+					for (String contextId : contexts.keySet()) {
+						JSONObject context = contexts.optJSONObject(contextId);
+						if (context != null) {
+							reports.add(context);
+						}
 					}
 				}
-				
-				for (LiveConditional c : getConditionalsFromPositiveMatches(autoConfigReport)) {
-					allConditionals.add(c);
+				else {
+					reports.add(autoConfigReport);
 				}
-				
-				for (LiveConditional c : getConditionalsFromNegativeMatches(autoConfigReport)) {
-					allConditionals.add(c);
+
+				for (JSONObject report : reports) {
+					allConditionals.addAll(getConditionalsFromPositiveMatches(report));
+					allConditionals.addAll(getConditionalsFromNegativeMatches(report));
 				}
 			}
 			if (!allConditionals.isEmpty()) {
@@ -133,8 +135,10 @@ public class LiveConditionalParser {
 				if (val instanceof JSONObject) {
 					JSONObject negativeMatches = (JSONObject) val;
 					negativeMatches.keySet().stream().forEach((key) -> {
-						JSONArray contentList = (JSONArray) negativeMatches.get(key);
-						parseConditionalsFromContentList(conditions, typeInfo, contentList);
+						JSONArray contentList = negativeMatches.optJSONArray(key);
+						if (contentList != null) {
+							parseConditionalsFromContentList(conditions, typeInfo, contentList);
+						}
 					});
 				}
 
@@ -147,8 +151,8 @@ public class LiveConditionalParser {
 		for (Object content : contentList) {
 			if (content instanceof JSONObject) {
 				JSONObject conditionalJson = (JSONObject) content;
-				String condition = (String) conditionalJson.get("condition");
-				String message = (String) conditionalJson.get("message");
+				String condition = conditionalJson.optString("condition", null);
+				String message = conditionalJson.optString("message", null);
 				// We care about the message itself as it contains the actual annotation as well
 				// as the reason it matched
 				if (StringUtil.hasText(message)) {

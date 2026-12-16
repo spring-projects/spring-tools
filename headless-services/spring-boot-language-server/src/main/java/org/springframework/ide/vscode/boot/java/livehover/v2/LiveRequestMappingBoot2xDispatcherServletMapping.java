@@ -92,9 +92,7 @@ Example entry:
 	private JSONObject getHandlerMethod() {
 		JSONObject details = getDetails();
 		if (details != null) {
-			if (details.has("handlerMethod")) {
-				return details.getJSONObject("handlerMethod");
-			}
+			return details.optJSONObject("handlerMethod");
 		}
 		return null;
 	}
@@ -102,9 +100,7 @@ Example entry:
 	private JSONObject getHandlerFunction() {
 		JSONObject details = getDetails();
 		if (details != null) {
-			if (details.has("handlerFunction")) {
-				return details.getJSONObject("handlerFunction");
-			}
+			return details.optJSONObject("handlerFunction");
 		}
 		return null;
 	}
@@ -123,11 +119,11 @@ Example entry:
 	public String getFullyQualifiedClassName() {
 		JSONObject handlerMethod = getHandlerMethod();
 		if (handlerMethod != null) {
-			return handlerMethod.getString("className");
+			return handlerMethod.optString("className", null);
 		}
 		JSONObject handlerFunction = getHandlerFunction();
 		if (handlerFunction != null) {
-			return handlerFunction.getString("className");
+			return handlerFunction.optString("className", null);
 		}
 		return null;
 	}
@@ -135,14 +131,18 @@ Example entry:
 	@Override
 	public String getMethodName() {
 		JSONObject handlerMethod = getHandlerMethod();
-		return handlerMethod == null ? null : handlerMethod.getString("name");
+		return handlerMethod == null ? null : handlerMethod.optString("name", null);
 	}
 
 	@Override
 	public String[] getMethodParameters() {
 		JSONObject handlerMethod = getHandlerMethod();
 		if (handlerMethod != null) {
-			Type type = Type.getMethodType(handlerMethod.getString("descriptor"));
+			String descriptor = handlerMethod.optString("descriptor", null);
+			if (descriptor == null) {
+				return new String[0];
+			}
+			Type type = Type.getMethodType(descriptor);
 			Type[] argsTypes = type.getArgumentTypes();
 			String[] parameterTypes = new String[argsTypes.length];
 			for (int i = 0; i < argsTypes.length; i++) {
@@ -177,7 +177,11 @@ Example entry:
 				return splitPaths.toArray(new String[splitPaths.size()]);
 			}
 		} else {
-			JSONArray jsonArray = rmConditions.getJSONArray("patterns");
+			// empty content may be omitted (e.g. via JMX)
+			JSONArray jsonArray = rmConditions.optJSONArray("patterns");
+			if (jsonArray == null) {
+				return new String[0];
+			}
 			String[] paths = new String[jsonArray.length()];
 			for (int i = 0; i < jsonArray.length(); i++) {
 				paths[i] = jsonArray.getString(i);
@@ -206,7 +210,10 @@ Example entry:
 		if (rmConditions == null) {
 			return Collections.emptySet();
 		} else {
-			JSONArray jsonArray = rmConditions.getJSONArray("methods");
+			JSONArray jsonArray = rmConditions.optJSONArray("methods");
+			if (jsonArray == null) {
+				return Collections.emptySet();
+			}
 			Set<String> methods = new HashSet<>();
 			for (int i = 0; i < jsonArray.length(); i++) {
 				methods.add(jsonArray.getString(i));

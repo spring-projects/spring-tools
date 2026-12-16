@@ -205,8 +205,8 @@ public class EventListenerLookupTest {
 	void labelNamesTheListenerMethodWithTheSimpleNameOfItsParameterType() {
 		StructureEventListener listener = new StructureEventListener("com.example.inventory.Inventory", "on", ORDER_COMPLETED, null, null);
 
-		assertEquals("listener: c.e.i.Inventory.on(OrderCompleted)", listener.label(name -> "c.e.i.Inventory"));
-		assertEquals("listener: Inventory.on(EntityCreated)",
+		assertEquals("c.e.i.Inventory.on(OrderCompleted)", listener.label(name -> "c.e.i.Inventory"));
+		assertEquals("Inventory.on(EntityCreated)",
 				new StructureEventListener("Inventory", "on", "com.example.EntityCreated<com.example.order.Order>", null, null).label(Function.identity()));
 	}
 
@@ -217,17 +217,17 @@ public class EventListenerLookupTest {
 	void labelWithSimpleTypeNames() {
 		StructureEventListener listener = new StructureEventListener("com.example.inventory.Inventory.Listeners", "on", ORDER_COMPLETED, null, null);
 
-		assertEquals("listener: Listeners.on(OrderCompleted)", listener.label(StructureEventListener::simpleName));
+		assertEquals("Listeners.on(OrderCompleted)", listener.label(StructureEventListener::simpleName));
 	}
 
 	@Test
 	void labelOfAListenerWithoutParameter() {
-		assertEquals("listener: Inventory.on()", new StructureEventListener("Inventory", "on", "", null, null).label(Function.identity()));
+		assertEquals("Inventory.on()", new StructureEventListener("Inventory", "on", "", null, null).label(Function.identity()));
 	}
 
 	@Test
 	void labelOfAListenerWithoutResolvedDeclaringType() {
-		assertEquals("listener: on(OrderCompleted)", new StructureEventListener(null, "on", ORDER_COMPLETED, null, null).label(Function.identity()));
+		assertEquals("on(OrderCompleted)", new StructureEventListener(null, "on", ORDER_COMPLETED, null, null).label(Function.identity()));
 	}
 
 	private static EventListenerLookup lookup(EventListenerIndexElement... listeners) {

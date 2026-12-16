@@ -129,7 +129,7 @@ public class ModulithStructureTreeTest {
 					.filter(child -> JsonNodeHandler.KIND_LISTENER.equals(child.getAttribute(JsonNodeHandler.KIND)))
 					.map(child -> String.valueOf(child.getAttribute(JsonNodeHandler.TEXT)))
 					.toList();
-			assertEquals(List.of("listener: o.e.i.InventoryManagement.on(OrderCompleted)"), listeners);
+			assertEquals(List.of("o.e.i.InventoryManagement.on(OrderCompleted)"), listeners);
 		}
 	}
 

@@ -117,11 +117,11 @@ public class StructureParityTest {
 	void eventListeners() throws Exception {
 		Map<String, TypeView> fromJar = assertParity("test-events-indexing", Map.of(
 				"com.example.events.demo.CustomApplicationEvent: listeners"
-						+ " source=[listener: com.example.events.demo.EventListenerPerAnnotation.handleEvent(ApplicationEvent),"
-						+ " listener: com.example.events.demo.EventListenerPerInterface.onApplicationEvent(ApplicationEvent),"
-						+ " listener: com.example.events.demo.EventListenerPerInterfaceAndBeanMethod.onApplicationEvent(CustomApplicationEvent)]"
-						+ " jar=[listener: com.example.events.demo.EventListenerPerAnnotation.handleEvent(ApplicationEvent),"
-						+ " listener: com.example.events.demo.EventListenerPerInterface.onApplicationEvent(ApplicationEvent)]",
+						+ " source=[com.example.events.demo.EventListenerPerAnnotation.handleEvent(ApplicationEvent),"
+						+ " com.example.events.demo.EventListenerPerInterface.onApplicationEvent(ApplicationEvent),"
+						+ " com.example.events.demo.EventListenerPerInterfaceAndBeanMethod.onApplicationEvent(CustomApplicationEvent)]"
+						+ " jar=[com.example.events.demo.EventListenerPerAnnotation.handleEvent(ApplicationEvent),"
+						+ " com.example.events.demo.EventListenerPerInterface.onApplicationEvent(ApplicationEvent)]",
 				"an ApplicationListener that is no component - one a @Bean method registers - is indexed from source,"
 						+ " but not read from a JAR, which reads the children of components only"));
 
@@ -131,7 +131,7 @@ public class StructureParityTest {
 		// not vacuous: the JAR side's listeners are found below the events they receive, here by a
 		// supertype - and, as the divergence above shows, the event classes of the annotation of
 		// EventListenerPerAnnotationWithAttributes replace its parameter type on both sides
-		assertEquals(List.of("listener: com.example.events.demo.CustomEventListener.handleEvent(CustomEvent)"),
+		assertEquals(List.of("com.example.events.demo.CustomEventListener.handleEvent(CustomEvent)"),
 				fromJar.get("com.example.events.demo.SpecializedCustomEvent").listeners());
 	}
 
@@ -143,8 +143,8 @@ public class StructureParityTest {
 	void eventListenerVariants() throws Exception {
 		Map<String, TypeView> fromJar = assertParity("test-events-listener-variants", Map.of());
 
-		assertEquals(List.of("listener: com.example.events.variants.OrderListeners.onAnyOrderEvent(OrderEvent)",
-				"listener: com.example.events.variants.OrderListeners.onPlaced()"),
+		assertEquals(List.of("com.example.events.variants.OrderListeners.onAnyOrderEvent(OrderEvent)",
+				"com.example.events.variants.OrderListeners.onPlaced()"),
 				fromJar.get("com.example.events.variants.OrderPlaced").listeners());
 	}
 

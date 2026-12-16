@@ -75,7 +75,7 @@ public class StructureViewEventListenersTest {
 		Node listener = findNode(event, JsonNodeHandler.KIND_LISTENER, "CustomEventListener");
 
 		// the declaring type labelled as the tree labels types: abbreviated against the root package
-		assertEquals("listener: c.e.e.d.CustomEventListener.handleEvent(CustomEvent)", listener.getAttribute(JsonNodeHandler.TEXT));
+		assertEquals("c.e.e.d.CustomEventListener.handleEvent(CustomEvent)", listener.getAttribute(JsonNodeHandler.TEXT));
 		assertEquals("callhierarchy-incoming", listener.getAttribute(JsonNodeHandler.ICON));
 
 		Location location = (Location) listener.getAttribute(JsonNodeHandler.LOCATION);
@@ -87,7 +87,7 @@ public class StructureViewEventListenersTest {
 	void listenerOnASupertypeIsShownBelowTheSubtypeToo() throws Exception {
 		Node event = findNodeEndingWith(tree.structureTrees(), JsonNodeHandler.KIND_TYPE, ".SpecializedCustomEvent");
 
-		assertEquals(List.of("listener: c.e.e.d.CustomEventListener.handleEvent(CustomEvent)"), listenerLabels(event));
+		assertEquals(List.of("c.e.e.d.CustomEventListener.handleEvent(CustomEvent)"), listenerLabels(event));
 	}
 
 	/**
@@ -101,9 +101,9 @@ public class StructureViewEventListenersTest {
 		Node event = findNodeEndingWith(tree.structureTrees(), JsonNodeHandler.KIND_TYPE, ".CustomApplicationEvent");
 
 		assertEquals(List.of(
-				"listener: c.e.e.d.EventListenerPerAnnotation.handleEvent(ApplicationEvent)",
-				"listener: c.e.e.d.EventListenerPerInterface.onApplicationEvent(ApplicationEvent)",
-				"listener: c.e.e.d.EventListenerPerInterfaceAndBeanMethod.onApplicationEvent(CustomApplicationEvent)"),
+				"c.e.e.d.EventListenerPerAnnotation.handleEvent(ApplicationEvent)",
+				"c.e.e.d.EventListenerPerInterface.onApplicationEvent(ApplicationEvent)",
+				"c.e.e.d.EventListenerPerInterfaceAndBeanMethod.onApplicationEvent(CustomApplicationEvent)"),
 				listenerLabels(event));
 	}
 
@@ -151,12 +151,12 @@ public class StructureViewEventListenersTest {
 		List<Node> trees = tree.structureTrees();
 
 		assertEquals(List.of(
-				"listener: c.e.e.v.OrderListeners.onAnyOrderEvent(OrderEvent)",
-				"listener: c.e.e.v.OrderListeners.onPlaced()"),
+				"c.e.e.v.OrderListeners.onAnyOrderEvent(OrderEvent)",
+				"c.e.e.v.OrderListeners.onPlaced()"),
 				listenerLabels(findNodeEndingWith(trees, JsonNodeHandler.KIND_TYPE, ".OrderPlaced")));
 
 		// onPlaced lists OrderPlaced only, not its supertype
-		assertEquals(List.of("listener: c.e.e.v.OrderListeners.onAnyOrderEvent(OrderEvent)"),
+		assertEquals(List.of("c.e.e.v.OrderListeners.onAnyOrderEvent(OrderEvent)"),
 				listenerLabels(findNodeEndingWith(trees, JsonNodeHandler.KIND_TYPE, ".OrderEvent")));
 	}
 

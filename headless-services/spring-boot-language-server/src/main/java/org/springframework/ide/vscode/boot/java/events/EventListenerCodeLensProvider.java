@@ -45,14 +45,20 @@ import org.springframework.ide.vscode.commons.util.text.TextDocument;
 /**
  * Code lenses above the types of events, one for each listener that receives them - the same
  * listeners the structure view shows below the type: those listening on the type itself or on one
- * of its supertypes. Labelled like the structure view labels them, except for the declaring type,
- * which goes by its simple name. A click on the code lens navigates to the listener method.
+ * of its supertypes. Labelled like the structure view labels them, prefixed with a telephone
+ * receiver emoji, and with the declaring type by its simple name. A click on the code lens navigates to the
+ * listener method.
  *
  * <p>The listeners are those the Spring index found in the project of the event type.
  *
  * @author Martin Lippert
  */
 public class EventListenerCodeLensProvider implements CodeLensProvider {
+
+	/**
+	 * The prefix of the code lens titles - the "telephone receiver" emoji (U+1F4DE) for an incoming call.
+	 */
+	static final String TITLE_PREFIX = "\uD83D\uDCDE ";
 
 	private final JavaProjectFinder projectFinder;
 	private final SpringMetamodelIndex springIndex;
@@ -146,7 +152,7 @@ public class EventListenerCodeLensProvider implements CodeLensProvider {
 		showDocParams.setSelection(target.getRange());
 
 		Command command = new Command();
-		command.setTitle(listener.label(StructureEventListener::simpleName));
+		command.setTitle(TITLE_PREFIX + listener.label(StructureEventListener::simpleName));
 		command.setCommand(BootLanguageServerInitializer.CMD_SHOW_DOC);
 		command.setArguments(List.of(showDocParams));
 

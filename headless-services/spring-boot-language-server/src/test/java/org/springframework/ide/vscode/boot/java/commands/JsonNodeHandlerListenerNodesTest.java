@@ -46,7 +46,7 @@ public class JsonNodeHandlerListenerNodesTest {
 				new StructureEventListener("com.example.Bean", "on", "a.Created", null, null),
 				new StructureEventListener("com.example.Bean", "on", "b.Created", null, null));
 
-		assertEquals(List.of("listener: com.example.Bean.on(Created)", "listener: com.example.Bean.on(Created)"),
+		assertEquals(List.of("com.example.Bean.on(Created)", "com.example.Bean.on(Created)"),
 				listeners.stream().map(node -> node.getAttribute(JsonNodeHandler.TEXT)).toList());
 		assertEquals(2, listeners.stream().map(node -> node.getAttribute(JsonNodeHandler.NODE_ID)).distinct().count());
 	}
@@ -57,7 +57,7 @@ public class JsonNodeHandlerListenerNodesTest {
 				new StructureEventListener("com.example.Zoo", "on", "com.example.Created", null, null),
 				new StructureEventListener("com.example.Audit", "record", "com.example.Created", null, null));
 
-		assertEquals(List.of("listener: com.example.Audit.record(Created)", "listener: com.example.Zoo.on(Created)"),
+		assertEquals(List.of("com.example.Audit.record(Created)", "com.example.Zoo.on(Created)"),
 				listeners.stream().map(node -> node.getAttribute(JsonNodeHandler.TEXT)).toList());
 	}
 

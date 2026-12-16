@@ -37,8 +37,6 @@ import org.springframework.ide.vscode.boot.java.events.EventListenerIndexElement
  */
 public record StructureEventListener(String declaringType, String methodName, String parameterType, Location location, String bindingKey) {
 
-	static final String LABEL_PREFIX = "listener: ";
-
 	/**
 	 * The listener the given index element stands for.
 	 *
@@ -50,14 +48,14 @@ public record StructureEventListener(String declaringType, String methodName, St
 	}
 
 	/**
-	 * The label of the listener's node: {@code listener: Type.method(Parameter)} - the declaring type
+	 * The label of the listener's node: {@code Type.method(Parameter)} - the declaring type
 	 * labelled the way the tree labels types, the parameter type by its simple name, which tells a
 	 * listener on a supertype of the event apart from one on the event itself.
 	 *
 	 * @param typeLabels the label of a type, by its name - as the tree the node is part of labels types
 	 */
 	public String label(Function<String, String> typeLabels) {
-		StringBuilder label = new StringBuilder(LABEL_PREFIX);
+		StringBuilder label = new StringBuilder();
 
 		if (declaringType != null && !declaringType.isEmpty()) {
 			label.append(typeLabels.apply(declaringType));

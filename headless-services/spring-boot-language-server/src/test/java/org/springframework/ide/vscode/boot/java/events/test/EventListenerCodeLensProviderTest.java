@@ -56,6 +56,11 @@ public class EventListenerCodeLensProviderTest {
 
 	private static final String SETTING = "codelens-event-listeners-on-events";
 
+	/**
+	 * The prefix of the code lens titles: the "telephone receiver" emoji for an incoming call.
+	 */
+	private static final String INCOMING_CALL = "\uD83D\uDCDE ";
+
 	@Autowired private BootLanguageServerHarness harness;
 	@Autowired private JavaProjectFinder projectFinder;
 	@Autowired private SpringSymbolIndex indexer;
@@ -84,7 +89,7 @@ public class EventListenerCodeLensProviderTest {
 		Editor editor = open(eventsProject, "src/main/java/com/example/events/demo/CustomEvent.java");
 
 		List<? extends CodeLens> codeLenses = editor.getCodeLenses("CustomEvent", 1);
-		assertEquals(List.of("listener: CustomEventListener.handleEvent(CustomEvent)"), titles(codeLenses));
+		assertEquals(List.of(INCOMING_CALL + "CustomEventListener.handleEvent(CustomEvent)"), titles(codeLenses));
 
 		Command command = codeLenses.get(0).getCommand();
 		assertEquals(BootLanguageServerInitializer.CMD_SHOW_DOC, command.getCommand());
@@ -121,7 +126,7 @@ public class EventListenerCodeLensProviderTest {
 	void listenerOnASupertypeIsShownAboveTheSubtypeToo() throws Exception {
 		Editor editor = open(eventsProject, "src/main/java/com/example/events/demo/SpecializedCustomEvent.java");
 
-		assertEquals(List.of("listener: CustomEventListener.handleEvent(CustomEvent)"),
+		assertEquals(List.of(INCOMING_CALL + "CustomEventListener.handleEvent(CustomEvent)"),
 				titles(editor.getCodeLenses("SpecializedCustomEvent", 1)));
 	}
 
@@ -134,9 +139,9 @@ public class EventListenerCodeLensProviderTest {
 		Editor editor = open(eventsProject, "src/main/java/com/example/events/demo/CustomApplicationEvent.java");
 
 		assertEquals(List.of(
-				"listener: EventListenerPerAnnotation.handleEvent(ApplicationEvent)",
-				"listener: EventListenerPerInterface.onApplicationEvent(ApplicationEvent)",
-				"listener: EventListenerPerInterfaceAndBeanMethod.onApplicationEvent(CustomApplicationEvent)"),
+				INCOMING_CALL + "EventListenerPerAnnotation.handleEvent(ApplicationEvent)",
+				INCOMING_CALL + "EventListenerPerInterface.onApplicationEvent(ApplicationEvent)",
+				INCOMING_CALL + "EventListenerPerInterfaceAndBeanMethod.onApplicationEvent(CustomApplicationEvent)"),
 				titles(editor.getCodeLenses("CustomApplicationEvent", 1)));
 	}
 
@@ -150,12 +155,12 @@ public class EventListenerCodeLensProviderTest {
 	@Test
 	void listenersOfAComposedAnnotationAndOnATypeVariable() throws Exception {
 		assertEquals(List.of(
-				"listener: OrderListeners.onAnyOrderEvent(OrderEvent)",
-				"listener: OrderListeners.onPlaced()"),
+				INCOMING_CALL + "OrderListeners.onAnyOrderEvent(OrderEvent)",
+				INCOMING_CALL + "OrderListeners.onPlaced()"),
 				titles(open(variantsProject, "src/main/java/com/example/events/variants/OrderPlaced.java").getCodeLenses("OrderPlaced", 1)));
 
 		// onPlaced lists OrderPlaced only, not its supertype
-		assertEquals(List.of("listener: OrderListeners.onAnyOrderEvent(OrderEvent)"),
+		assertEquals(List.of(INCOMING_CALL + "OrderListeners.onAnyOrderEvent(OrderEvent)"),
 				titles(open(variantsProject, "src/main/java/com/example/events/variants/OrderEvent.java").getCodeLenses("OrderEvent", 1)));
 	}
 
@@ -168,8 +173,8 @@ public class EventListenerCodeLensProviderTest {
 		Editor editor = open(variantsProject, "src/main/java/com/example/events/variants/OrderCancelled.java");
 
 		assertEquals(List.of(
-				"listener: ShippingListeners.on(OrderCancelled)",
-				"listener: ShippingListeners.onCancelledPayload(PayloadApplicationEvent)"),
+				INCOMING_CALL + "ShippingListeners.on(OrderCancelled)",
+				INCOMING_CALL + "ShippingListeners.onCancelledPayload(PayloadApplicationEvent)"),
 				titles(editor.getCodeLenses("OrderCancelled", 1)));
 	}
 
@@ -177,7 +182,7 @@ public class EventListenerCodeLensProviderTest {
 	void listenerOfANestedRecordIsShownAboveTheNestedTypeOnly() throws Exception {
 		Editor editor = open(variantsProject, "src/main/java/com/example/events/variants/Order.java");
 
-		assertEquals(List.of("listener: ShippingListeners.on(Completed)"), titles(editor.getCodeLenses("Completed", 1)));
+		assertEquals(List.of(INCOMING_CALL + "ShippingListeners.on(Completed)"), titles(editor.getCodeLenses("Completed", 1)));
 		assertEquals(List.of(), titles(editor.getCodeLenses("Order", 1)));
 	}
 
@@ -212,9 +217,9 @@ public class EventListenerCodeLensProviderTest {
 				""", file.toUri().toASCIIString());
 
 		assertEquals(List.of(
-				"listener: OrderListeners.onAnyOrderEvent(OrderEvent)",
-				"listener: ShippingListeners.on(OrderCancelled)",
-				"listener: ShippingListeners.onCancelledPayload(PayloadApplicationEvent)"),
+				INCOMING_CALL + "OrderListeners.onAnyOrderEvent(OrderEvent)",
+				INCOMING_CALL + "ShippingListeners.on(OrderCancelled)",
+				INCOMING_CALL + "ShippingListeners.onCancelledPayload(PayloadApplicationEvent)"),
 				titles(editor.getCodeLenses("OrderCancelled", 1)));
 	}
 
@@ -253,7 +258,7 @@ public class EventListenerCodeLensProviderTest {
 	 * Only this provider's code lenses - others may still add code lenses to the same file.
 	 */
 	private static List<String> listenerTitles(List<? extends CodeLens> codeLenses) {
-		return titles(codeLenses).stream().filter(title -> title.startsWith("listener: ")).toList();
+		return titles(codeLenses).stream().filter(title -> title.startsWith(INCOMING_CALL)).toList();
 	}
 
 }

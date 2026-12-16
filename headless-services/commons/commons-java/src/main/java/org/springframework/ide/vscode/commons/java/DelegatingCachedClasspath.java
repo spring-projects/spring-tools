@@ -1,5 +1,5 @@
 /*******************************************************************************
- * Copyright (c) 2017, 2019 Pivotal, Inc.
+ * Copyright (c) 2017, 2026 Pivotal, Inc.
  * All rights reserved. This program and the accompanying materials
  * are made available under the terms of the Eclipse Public License v1.0
  * which accompanies this distribution, and is available at
@@ -90,20 +90,20 @@ public class DelegatingCachedClasspath implements IClasspath {
 		return fileBasedCache.isCached();
 	}
 
+	/**
+	 * Loads the classpath data from the project.
+	 *
+	 * @return whether the data changed
+	 * @throws Exception if the data cannot be loaded, the classpath keeps its previous data then
+	 */
 	public boolean update() throws Exception {
-		try {
-			final ClasspathData newData = createClasspathData();
-			if (!Objects.equal(cachedData.get(), newData)) {
-				cachedData.set(newData);
-				fileBasedCache.persist(newData);
-				return true;
-			}
-			return false;
-		} catch (Exception e) {
-			cachedData.set(ClasspathData.EMPTY_CLASSPATH_DATA);
-			fileBasedCache.delete();
-			throw e;
+		final ClasspathData newData = createClasspathData();
+		if (!Objects.equal(cachedData.get(), newData)) {
+			cachedData.set(newData);
+			fileBasedCache.persist(newData);
+			return true;
 		}
+		return false;
 	}
 
 	private ClasspathData createClasspathData() throws Exception {

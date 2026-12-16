@@ -1,5 +1,5 @@
 /*******************************************************************************
- * Copyright (c) 2016, 2018 Pivotal, Inc.
+ * Copyright (c) 2016, 2026 Pivotal, Inc.
  * All rights reserved. This program and the accompanying materials
  * are made available under the terms of the Eclipse Public License v1.0
  * which accompanies this distribution, and is available at
@@ -13,12 +13,9 @@ package org.springframework.ide.vscode.commons.maven.java;
 import java.io.File;
 import java.nio.file.Path;
 
-import org.eclipse.lsp4j.MessageParams;
-import org.eclipse.lsp4j.MessageType;
 import org.springframework.ide.vscode.commons.languageserver.Sts4LanguageServer;
 import org.springframework.ide.vscode.commons.languageserver.java.AbstractFileToProjectCache;
 import org.springframework.ide.vscode.commons.languageserver.java.JavadocService;
-import org.springframework.ide.vscode.commons.languageserver.util.ShowMessageException;
 import org.springframework.ide.vscode.commons.maven.MavenCore;
 
 /**
@@ -38,14 +35,8 @@ public class MavenProjectCache extends AbstractFileToProjectCache<MavenJavaProje
 	}
 
 	@Override
-	protected boolean update(MavenJavaProject project) {
-		try {
-			return project.update();
-		} catch (Exception e) {
-			server.getDiagnosticService().diagnosticEvent(new ShowMessageException(
-					new MessageParams(MessageType.Error, "Cannot load Maven project model from Pom file: " + project.pom()), e));
-			return true;
-		}
+	protected boolean update(MavenJavaProject project) throws Exception {
+		return project.update();
 	}
 
 	@Override
@@ -56,7 +47,7 @@ public class MavenProjectCache extends AbstractFileToProjectCache<MavenJavaProje
 				projectCacheFolder == null ? null : pomFile.getParentFile().toPath().resolve(projectCacheFolder),
 				javadocService
 			);
-		performUpdate(mavenJavaProject, asyncUpdate, asyncUpdate);
+		loadModel(mavenJavaProject);
 		return mavenJavaProject;
 	}
 }

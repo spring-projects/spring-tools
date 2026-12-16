@@ -102,10 +102,6 @@ public class ClasspathData implements IClasspath {
 		}
 	}
 
-	public static ClasspathData getEmptyClasspathData() {
-		return EMPTY_CLASSPATH_DATA;
-	}
-
 	@Override
 	public int hashCode() {
 		final int prime = 31;

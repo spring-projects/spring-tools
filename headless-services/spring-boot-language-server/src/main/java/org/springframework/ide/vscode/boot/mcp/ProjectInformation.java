@@ -14,6 +14,7 @@ import java.net.URI;
 import java.nio.file.Paths;
 import java.util.Collection;
 import java.util.List;
+import java.util.stream.Stream;
 
 import org.springframework.ai.mcp.annotation.McpTool;
 import org.springframework.ai.mcp.annotation.McpToolParam;
@@ -43,14 +44,17 @@ public class ProjectInformation {
 			Use each Project.projectName when calling other tools; those tools match this name case-insensitively.
 			Project.location is the absolute path of the project root (the directory holding pom.xml or build.gradle),
 			so a source file belongs to the project whose location is the longest prefix of the file's path.
+			A build file whose project model cannot be loaded is listed with a loadError and without a projectName:
+			there is no project for it until the build file is fixed.
 			""", annotations = @McpTool.McpAnnotations(readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = false))
 	public List<Project> getProjectList() throws Exception {
-		return projects.all()
-				.stream()
+		Stream<Project> loaded = projects.all().stream()
 				.map(project -> new Project(project.getElementName(), SpringProjectUtil.isBootProject(project),
 						project.getClasspath().getJre() == null ? null : project.getClasspath().getJre().version(),
-						locationOf(project)))
-				.toList();
+						locationOf(project), null));
+		Stream<Project> failed = projects.loadFailures().entrySet().stream()
+				.map(failure -> new Project(null, false, null, failure.getKey().getAbsoluteFile().getParent(), failure.getValue()));
+		return Stream.concat(loaded, failed).toList();
 	}
 
 	private static String locationOf(IJavaProject project) {
@@ -65,7 +69,7 @@ public class ProjectInformation {
 		}
 	}
 	
-	public static record Project(String projectName, boolean isSpringBootProject, String javaVersion, String location) {}
+	public static record Project(String projectName, boolean isSpringBootProject, String javaVersion, String location, String loadError) {}
 
 
 	@McpTool(description = """

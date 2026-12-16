@@ -269,7 +269,8 @@ public class MavenProjectCacheTest {
 		}).get(TIMEOUT_SECONDS, TimeUnit.SECONDS);
 		progressDone.set(false);
 		verify(diagnosticService, times(1)).diagnosticEvent(any(ShowMessageException.class));
-		assertTrue(project.getClasspath().getClasspathEntries().isEmpty());
-		assertFalse(cacheFolder.resolve(ClasspathFileBasedCache.CLASSPATH_DATA_CACHE_FILE).toFile().exists());
+		// the project keeps its previous model
+		assertEquals(51, project.getClasspath().getClasspathEntries().stream().filter(cpe -> !cpe.isSystem()).count());
+		assertTrue(cacheFolder.resolve(ClasspathFileBasedCache.CLASSPATH_DATA_CACHE_FILE).toFile().exists());
 	}
 }

@@ -38,13 +38,14 @@ class LegacyJavaProjectsServiceTest {
 
 	@TempDir Path workspace;
 
+	private final BasicFileObserver fileObserver = new BasicFileObserver();
 	private LegacyJavaProjectsService service;
 
 	@BeforeEach
 	void setup() {
 		SimpleLanguageServer server = mock(SimpleLanguageServer.class);
 		SimpleWorkspaceService workspaceService = mock(SimpleWorkspaceService.class);
-		when(workspaceService.getFileObserver()).thenReturn(new BasicFileObserver());
+		when(workspaceService.getFileObserver()).thenReturn(fileObserver);
 		when(server.getWorkspaceService()).thenReturn(workspaceService);
 		when(server.getDiagnosticService()).thenReturn(mock(DiagnosticService.class));
 		service = new LegacyJavaProjectsService(server, new StandaloneProperties());
@@ -162,8 +163,28 @@ class LegacyJavaProjectsServiceTest {
 
 		assertThat(registeredPoms()).containsExactlyInAnyOrder(
 				pom(workspace),
-				pom(workspace.resolve("broken")),
 				pom(workspace.resolve("healthy")));
+		assertThat(service.loadFailures()).containsOnlyKeys(pom(workspace.resolve("broken")).toFile());
+	}
+
+	/**
+	 * https://github.com/spring-projects/spring-tools/issues/2135
+	 */
+	@Test
+	void malformedPom_becomesProjectWhenFixed() throws Exception {
+		Files.writeString(workspace.resolve("pom.xml"), "<project>not a valid pom");
+
+		service.initializeProject(workspace.toFile());
+
+		assertThat(service.all()).isEmpty();
+		assertThat(service.loadFailures()).containsOnlyKeys(pom(workspace).toFile());
+
+		writePom(workspace, "root", "jar", "");
+		fileObserver.notifyFileChanged(workspace.resolve("pom.xml").toUri().toASCIIString());
+
+		assertThat(registeredPoms()).containsExactly(pom(workspace));
+		assertThat(service.all()).allSatisfy(project -> assertThat(project.getElementName()).isEqualTo("root"));
+		assertThat(service.loadFailures()).isEmpty();
 	}
 
 	@Test

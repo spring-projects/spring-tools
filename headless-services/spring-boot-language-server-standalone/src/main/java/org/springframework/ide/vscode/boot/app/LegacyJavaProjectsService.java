@@ -15,7 +15,9 @@ import java.net.URI;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
@@ -95,6 +97,13 @@ public class LegacyJavaProjectsService implements JavaProjectsService, Applicati
 	@Override
 	public Collection<? extends IJavaProject> all() {
 		return projectFinder.all();
+	}
+
+	@Override
+	public Map<File, String> loadFailures() {
+		Map<File, String> failures = new HashMap<>(mavenProjectCache.loadFailures());
+		failures.putAll(gradleProjectCache.loadFailures());
+		return failures;
 	}
 
 	@Override

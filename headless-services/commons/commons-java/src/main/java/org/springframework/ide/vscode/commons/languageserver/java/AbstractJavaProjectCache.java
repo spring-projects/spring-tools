@@ -71,10 +71,17 @@ public abstract class AbstractJavaProjectCache<K, P extends IJavaProject> implem
 				}
 			} catch (ExecutionException e) {
 				log.error("", e);
+				projectCreationFailed(key, e);
 				return null;
 			}
 		}
 		return null;
+	}
+
+	/**
+	 * Called when the project for the given key cannot be created. There is no project for the key then.
+	 */
+	protected void projectCreationFailed(K key, Throwable error) {
 	}
 
 	public Optional<IJavaProject> projectByName(String name) {

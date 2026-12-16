@@ -108,7 +108,8 @@ public class BasicFileObserver implements FileObserver, FileChangeNotifier {
 //					.isPresent())
 //			.forEach(pair -> pair.right.accept(uris));
 //		
-		registry.values().stream()
+		// a snapshot: listeners registered while handling this notification don't receive it
+		List.copyOf(registry.values()).stream()
 		
 			// create for each consumer with multiple pattern patchers a pair that contains the pair + an array of matching doc URIs
 			.map(pair -> ImmutablePair.of(

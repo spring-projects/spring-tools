@@ -10,8 +10,11 @@
  *******************************************************************************/
 package org.springframework.ide.vscode.boot.mcp;
 
+import java.io.File;
 import java.util.Collection;
+import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
 import org.springframework.ide.vscode.commons.java.IJavaProject;
 import org.springframework.ide.vscode.commons.languageserver.java.JavaProjectFinder;
@@ -43,6 +46,13 @@ public class ProjectLookup {
 	}
 
 	/**
+	 * Build files whose project model cannot be loaded, mapped to the reason. There is no project for these build files.
+	 */
+	public Map<File, String> loadFailures() {
+		return projectFinder.loadFailures();
+	}
+
+	/**
 	 * Finds the project with the given name, matching case-insensitively.
 	 *
 	 * @param projectName the IDE project name to look for
@@ -59,15 +69,26 @@ public class ProjectLookup {
 	 *
 	 * @param projectName the IDE project name to look for
 	 * @return the matching project, never null
-	 * @throws Exception if no project with that name exists
+	 * @throws IllegalArgumentException if no project with that name exists. Unchecked, so that the MCP tools report
+	 *         its message to the client instead of an internal error
 	 */
-	public IJavaProject get(String projectName) throws Exception {
+	public IJavaProject get(String projectName) {
 		Optional<? extends IJavaProject> found = find(projectName);
 
 		if (found.isEmpty()) {
-			throw new Exception("project with name " + projectName + " not found");
+			throw new IllegalArgumentException("project with name " + projectName + " not found" + describeLoadFailures());
 		}
 		return found.get();
+	}
+
+	private String describeLoadFailures() {
+		Map<File, String> failures = loadFailures();
+		if (failures.isEmpty()) {
+			return "";
+		}
+		return failures.entrySet().stream()
+				.map(failure -> failure.getKey() + ": " + failure.getValue())
+				.collect(Collectors.joining("\n", "\nthe project model of these build files cannot be loaded:\n", ""));
 	}
 
 }

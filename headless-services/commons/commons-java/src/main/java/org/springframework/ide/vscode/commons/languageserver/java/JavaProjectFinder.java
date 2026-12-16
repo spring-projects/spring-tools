@@ -1,5 +1,5 @@
 /*******************************************************************************
- * Copyright (c) 2016, 2019 Pivotal, Inc.
+ * Copyright (c) 2016, 2026 Pivotal, Inc.
  * All rights reserved. This program and the accompanying materials
  * are made available under the terms of the Eclipse Public License v1.0
  * which accompanies this distribution, and is available at
@@ -10,7 +10,9 @@
  *******************************************************************************/
 package org.springframework.ide.vscode.commons.languageserver.java;
 
+import java.io.File;
 import java.util.Collection;
+import java.util.Map;
 import java.util.Optional;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
@@ -30,6 +32,14 @@ public interface JavaProjectFinder {
 	Optional<IJavaProject> find(TextDocumentIdentifier doc);
 
 	Collection<? extends IJavaProject> all();
+
+	/**
+	 * Build files whose project model cannot be loaded, mapped to the reason. There is no project for these build
+	 * files, i.e. they are not part of {@link #all()}.
+	 */
+	default Map<File, String> loadFailures() {
+		return Map.of();
+	}
 
 	default JavaProjectFinder filter(Predicate<IJavaProject> acceptWhen) {
 

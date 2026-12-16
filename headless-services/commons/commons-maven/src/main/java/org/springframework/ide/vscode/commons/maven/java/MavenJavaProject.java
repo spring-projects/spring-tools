@@ -55,15 +55,15 @@ public class MavenJavaProject extends LegacyJavaProject {
 	}
 
 	public static MavenJavaProject create(FileObserver fileObserver, MavenCore maven, File pom, JavadocService javadocService) {
-		MavenJavaProject thiss = create(fileObserver, maven, pom, null, javadocService);
-		if (!thiss.getClasspath().isCached()) {
+		MavenJavaProject project = create(fileObserver, maven, pom, null, javadocService);
+		if (!project.getClasspath().isCached()) {
 			try {
-				thiss.getClasspath().update();
+				project.getClasspath().update();
 			} catch (Exception e) {
 				log.error("", e);
 			}
 		}
-		return thiss;
+		return project;
 	}
 
 	@Override
@@ -72,15 +72,11 @@ public class MavenJavaProject extends LegacyJavaProject {
 	}
 
 	boolean update() throws Exception {
-		boolean changed = true; // a failed update leaves the classpath empty, that's a change as well
-		try {
-			changed = getClasspath().update();
-			return changed;
-		} finally {
-			if (changed) {
-				invalidateIndex(); // before the project cache notifies listeners about the change
-			}
+		boolean changed = getClasspath().update();
+		if (changed) {
+			invalidateIndex(); // before the project cache notifies listeners about the change
 		}
+		return changed;
 	}
 
 	public File pom() {

@@ -70,45 +70,41 @@ public class GradleProjectClasspath implements IClasspath {
 
 	@Override
 	public ImmutableList<CPE> getClasspathEntries() throws Exception {
-		if (project == null) {
-			return ImmutableList.of();
-		} else {
-			Builder<CPE> entries = ImmutableList.builder();
-			getJreLibs().forEach(path -> {
-				CPE cpe = CPE.binary(path.toString());
-				String javaVersion = JavaUtils.getJavaRuntimeMinorVersion(getJdkVersion());
-				if (javaVersion == null) {
-					javaVersion = "8";
-				}
-				String urlStr = "https://docs.oracle.com/javase/" + javaVersion + "/docs/api/";
-				try {
-					cpe.setJavadocContainerUrl(URI.create(urlStr).toURL());
-				} catch (MalformedURLException e) {
-					log.error("Invalid javadoc URL: " + urlStr, e);
-				}
-				cpe.setSystem(true);
-				entries.add(cpe);
-			});
+		Builder<CPE> entries = ImmutableList.builder();
+		getJreLibs().forEach(path -> {
+			CPE cpe = CPE.binary(path.toString());
+			String javaVersion = JavaUtils.getJavaRuntimeMinorVersion(getJdkVersion());
+			if (javaVersion == null) {
+				javaVersion = "8";
+			}
+			String urlStr = "https://docs.oracle.com/javase/" + javaVersion + "/docs/api/";
+			try {
+				cpe.setJavadocContainerUrl(URI.create(urlStr).toURL());
+			} catch (MalformedURLException e) {
+				log.error("Invalid javadoc URL: " + urlStr, e);
+			}
+			cpe.setSystem(true);
+			entries.add(cpe);
+		});
 
-			Set<File> libraries = new LinkedHashSet<>();
-			for (IdeaDependency dep : project.getDependencies()) {
-				if (dep instanceof IdeaSingleEntryLibraryDependency lib && lib.getFile() != null) {
-					libraries.add(lib.getFile().getAbsoluteFile());
-				}
+		Set<File> libraries = new LinkedHashSet<>();
+		for (IdeaDependency dep : project.getDependencies()) {
+			if (dep instanceof IdeaSingleEntryLibraryDependency lib && lib.getFile() != null) {
+				libraries.add(lib.getFile().getAbsoluteFile());
 			}
-			for (File lib : libraries) {
-				entries.add(new CPE(Classpath.ENTRY_KIND_BINARY, lib.getAbsolutePath()));
-			}
-
-			for (IdeaContentRoot root : project.getContentRoots()) {
-				// Java content is what gets compiled (java, groovy, kotlin...) as opposed to resources
-				addSourceEntries(entries, root.getSourceDirectories(), true, false);
-				addSourceEntries(entries, root.getTestDirectories(), true, true);
-				addSourceEntries(entries, root.getResourceDirectories(), false, false);
-				addSourceEntries(entries, root.getTestResourceDirectories(), false, true);
-			}
-			return entries.build();
 		}
+		for (File lib : libraries) {
+			entries.add(new CPE(Classpath.ENTRY_KIND_BINARY, lib.getAbsolutePath()));
+		}
+
+		for (IdeaContentRoot root : project.getContentRoots()) {
+			// Java content is what gets compiled (java, groovy, kotlin...) as opposed to resources
+			addSourceEntries(entries, root.getSourceDirectories(), true, false);
+			addSourceEntries(entries, root.getTestDirectories(), true, true);
+			addSourceEntries(entries, root.getResourceDirectories(), false, false);
+			addSourceEntries(entries, root.getTestResourceDirectories(), false, true);
+		}
+		return entries.build();
 	}
 
 	private void addSourceEntries(Builder<CPE> entries, Collection<? extends IdeaSourceDirectory> dirs, boolean javaContent, boolean test) {
@@ -141,7 +137,7 @@ public class GradleProjectClasspath implements IClasspath {
 		}
 	}
 
-	private static IdeaModule findModule(IdeaProject ideaProject, File projectDir) {
+	private static IdeaModule findModule(IdeaProject ideaProject, File projectDir) throws GradleException {
 		File dir = projectDir.getAbsoluteFile();
 		for (IdeaModule module : ideaProject.getModules()) {
 			File moduleDir = module.getGradleProject().getProjectDirectory();
@@ -149,8 +145,7 @@ public class GradleProjectClasspath implements IClasspath {
 				return module;
 			}
 		}
-		log.error("No Gradle project found in {}", projectDir);
-		return null;
+		throw new GradleException(new Exception("No Gradle project found in " + projectDir));
 	}
 
 	private static boolean sameFile(File a, File b) {
@@ -163,7 +158,7 @@ public class GradleProjectClasspath implements IClasspath {
 
 	@Override
 	public String getName() {
-		return project == null ? null : project.getGradleProject().getName();
+		return project.getGradleProject().getName();
 	}
 	
 	@Override

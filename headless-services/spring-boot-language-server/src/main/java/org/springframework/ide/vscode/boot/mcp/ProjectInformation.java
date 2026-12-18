@@ -46,12 +46,14 @@ public class ProjectInformation {
 			so a source file belongs to the project whose location is the longest prefix of the file's path.
 			A build file whose project model cannot be loaded is listed with a loadError and without a projectName:
 			there is no project for it until the build file is fixed.
+			A project whose build file changed and whose model cannot be loaded anymore is listed with a loadError and
+			its projectName: its classpath and Java version are those of the last successful load until the build file is fixed.
 			""", annotations = @McpTool.McpAnnotations(readOnlyHint = true, destructiveHint = false, idempotentHint = true, openWorldHint = false))
 	public List<Project> getProjectList() throws Exception {
 		Stream<Project> loaded = projects.all().stream()
 				.map(project -> new Project(project.getElementName(), SpringProjectUtil.isBootProject(project),
 						project.getClasspath().getJre() == null ? null : project.getClasspath().getJre().version(),
-						locationOf(project), null));
+						locationOf(project), projects.loadError(project)));
 		Stream<Project> failed = projects.loadFailures().entrySet().stream()
 				.map(failure -> new Project(null, false, null, failure.getKey().getAbsoluteFile().getParent(), failure.getValue()));
 		return Stream.concat(loaded, failed).toList();

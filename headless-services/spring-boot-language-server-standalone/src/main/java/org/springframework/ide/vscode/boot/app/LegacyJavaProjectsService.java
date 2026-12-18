@@ -105,6 +105,12 @@ public class LegacyJavaProjectsService implements JavaProjectsService, Applicati
 	}
 
 	@Override
+	public String loadError(IJavaProject project) {
+		String mavenError = mavenProjectCache.loadError(project);
+		return mavenError != null ? mavenError : gradleProjectCache.loadError(project);
+	}
+
+	@Override
 	public void addListener(ProjectObserver.Listener listener) {
 		projectObserver.addListener(listener);
 	}

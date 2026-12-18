@@ -188,6 +188,28 @@ class LegacyJavaProjectsServiceTest {
 	}
 
 	@Test
+	void pomBrokenAfterLoad_keepsProjectWithLoadError() throws Exception {
+		writePom(workspace, "root", "jar", "");
+		service.initializeProject(workspace.toFile());
+		IJavaProject project = service.all().iterator().next();
+		assertThat(service.loadError(project)).isNull();
+
+		Files.writeString(workspace.resolve("pom.xml"), "<project>not a valid pom");
+		fileObserver.notifyFileChanged(workspace.resolve("pom.xml").toUri().toASCIIString());
+
+		assertThat(service.all()).singleElement().isSameAs(project);
+		assertThat(project.getElementName()).isEqualTo("root");
+		assertThat(service.loadError(project)).isNotBlank();
+		assertThat(service.loadFailures()).isEmpty();
+
+		writePom(workspace, "root", "jar", "");
+		fileObserver.notifyFileChanged(workspace.resolve("pom.xml").toUri().toASCIIString());
+
+		assertThat(service.all()).singleElement().isSameAs(project);
+		assertThat(service.loadError(project)).isNull();
+	}
+
+	@Test
 	void cyclicModuleDeclaration_terminatesAndRegistersEachPomOnce() throws Exception {
 		writePom(workspace, "root", "pom", modules("child"));
 		writePom(workspace.resolve("child"), "child", "pom", modules(".."));

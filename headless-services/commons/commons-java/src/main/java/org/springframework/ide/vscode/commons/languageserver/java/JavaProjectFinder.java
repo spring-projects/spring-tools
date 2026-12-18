@@ -41,6 +41,14 @@ public interface JavaProjectFinder {
 		return Map.of();
 	}
 
+	/**
+	 * The reason why the model of the project cannot be loaded again after its build file changed, or
+	 * <code>null</code> if the model of the project is up to date. The project keeps its previous model in that case.
+	 */
+	default String loadError(IJavaProject project) {
+		return null;
+	}
+
 	default JavaProjectFinder filter(Predicate<IJavaProject> acceptWhen) {
 
 		final JavaProjectFinder delegate = this;

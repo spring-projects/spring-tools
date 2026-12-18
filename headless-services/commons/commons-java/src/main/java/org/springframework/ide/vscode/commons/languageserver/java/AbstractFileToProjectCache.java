@@ -23,6 +23,8 @@ import java.util.stream.Collectors;
 
 import org.eclipse.lsp4j.MessageParams;
 import org.eclipse.lsp4j.MessageType;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.ide.vscode.commons.java.IJavaProject;
 import org.springframework.ide.vscode.commons.languageserver.IndefiniteProgressTask;
 import org.springframework.ide.vscode.commons.languageserver.ProgressService;
@@ -37,6 +39,9 @@ import reactor.core.Disposable;
  * <p>
  * A build file whose project model cannot be loaded has no project. It is recorded as a load failure instead (see
  * {@link #loadFailures()}), and loading it is attempted again when build files change.
+ * <p>
+ * A project whose model cannot be loaded again after its build file changed keeps its previous model. The error is
+ * recorded for the project (see {@link #loadError(IJavaProject)}) until the model can be loaded again.
  * 
  * @author Alex Boyko
  *
@@ -44,10 +49,13 @@ import reactor.core.Disposable;
  */
 public abstract class AbstractFileToProjectCache<P extends IJavaProject> extends AbstractJavaProjectCache<File, P> {
 	
+	private static final Logger log = LoggerFactory.getLogger(AbstractFileToProjectCache.class);
+
 	private record LoadFailure(String reason, Disposable retrySubscription) {}
 
 	private final Map<File, List<String>> subscriptions = new ConcurrentHashMap<>();
 	private final Map<File, LoadFailure> loadFailures = new ConcurrentHashMap<>();
+	private final Map<File, String> updateFailures = new ConcurrentHashMap<>();
 
 	protected final Path projectCacheFolder;
 	private boolean alwaysFireEventOnUpdate;
@@ -80,6 +88,19 @@ public abstract class AbstractFileToProjectCache<P extends IJavaProject> extends
 	 */
 	public Map<File, String> loadFailures() {
 		return loadFailures.entrySet().stream().collect(Collectors.toMap(Map.Entry::getKey, e -> e.getValue().reason()));
+	}
+
+	/**
+	 * The reason why the model of the project cannot be loaded again after its build file changed, or
+	 * <code>null</code> if the model of the project is up to date. The project keeps its previous model in that case.
+	 */
+	public String loadError(IJavaProject project) {
+		return cache.asMap().entrySet().stream()
+				.filter(entry -> entry.getValue() == project)
+				.map(entry -> updateFailures.get(entry.getKey()))
+				.filter(reason -> reason != null)
+				.findFirst()
+				.orElse(null);
 	}
 
 	@Override
@@ -119,9 +140,10 @@ public abstract class AbstractFileToProjectCache<P extends IJavaProject> extends
 	protected void attachListeners(File file, P project) {
 		super.attachListeners(file, project);
 		forgetLoadFailure(file); // before the project is announced
+		updateFailures.remove(file);
 		List<String> globPattern = Arrays.asList(file.toString().replace(File.separator, "/"));
 		List<String> projectSubscriptions = new ArrayList<>();
-		projectSubscriptions.add(getFileObserver().onFilesChanged(globPattern, (uris) -> performUpdate(project)));
+		projectSubscriptions.add(getFileObserver().onFilesChanged(globPattern, (uris) -> performUpdate(file, project)));
 		projectSubscriptions.add(getFileObserver().onFilesDeleted(globPattern, (uris) -> removeProject(file, project)));
 		subscriptions.put(file, projectSubscriptions);
 	}
@@ -142,6 +164,7 @@ public abstract class AbstractFileToProjectCache<P extends IJavaProject> extends
 
 	private void removeProject(File file, P project) {
 		if (cache.asMap().remove(file, project)) {
+			updateFailures.remove(file);
 			notifyProjectDeleted(project);
 			List<String> projectSubscriptions = subscriptions.remove(file);
 			if (projectSubscriptions != null) {
@@ -158,20 +181,25 @@ public abstract class AbstractFileToProjectCache<P extends IJavaProject> extends
 		update(project);
 	}
 
-	protected void performUpdate(P project) {
+	protected void performUpdate(File file, P project) {
 		ProgressService progressService = server.getProgressService();
 		final IndefiniteProgressTask progress = progressService == null ? null
 				: progressService.createIndefiniteProgressTask(getProgressId(),
 						"Updating data for project '" + project.getElementName() + "'", null);
 
-		boolean changed = updateOrReport(project);
+		boolean changed = updateOrReport(file, project);
 		afterUpdate(project, changed, progress);
 	}
 
-	private boolean updateOrReport(P project) {
+	private boolean updateOrReport(File file, P project) {
 		try {
-			return update(project);
+			boolean changed = update(project);
+			updateFailures.remove(file);
+			return changed;
 		} catch (Exception e) {
+			updateFailures.put(file, ExceptionUtil.getMessage(e));
+			// the server does not log the reported error, and drops it without a client, e.g. for agents
+			log.warn("Cannot load project model from: {}", file, e);
 			reportLoadError(project.getLocationUri(), e);
 			return false; // the project keeps its previous model
 		}

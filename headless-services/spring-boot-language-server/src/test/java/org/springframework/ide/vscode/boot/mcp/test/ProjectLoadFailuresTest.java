@@ -13,6 +13,8 @@ package org.springframework.ide.vscode.boot.mcp.test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import java.io.File;
 import java.util.Collection;
@@ -25,11 +27,12 @@ import org.junit.jupiter.api.Test;
 import org.springframework.ide.vscode.boot.mcp.ProjectInformation;
 import org.springframework.ide.vscode.boot.mcp.ProjectInformation.Project;
 import org.springframework.ide.vscode.boot.mcp.ProjectLookup;
+import org.springframework.ide.vscode.commons.java.IClasspath;
 import org.springframework.ide.vscode.commons.java.IJavaProject;
 import org.springframework.ide.vscode.commons.languageserver.java.JavaProjectFinder;
 
 /**
- * Build files whose project model cannot be loaded, as reported by the MCP tools
+ * Build files and projects whose project model cannot be loaded, as reported by the MCP tools
  *
  * @author Martin Lippert
  */
@@ -59,6 +62,36 @@ public class ProjectLoadFailuresTest {
 	@Test
 	void projectListContainsBuildFileWhoseModelCannotBeLoaded() throws Exception {
 		assertEquals(List.of(new Project(null, false, null, BUILD_FILE.getParent(), REASON)), projectInformation.getProjectList());
+	}
+
+	@Test
+	void projectListContainsLoadErrorOfProjectWhoseModelCannotBeLoadedAnymore() throws Exception {
+		File location = new File("/workspace/app").getAbsoluteFile();
+		IJavaProject project = mock(IJavaProject.class);
+		when(project.getElementName()).thenReturn("app");
+		when(project.getLocationUri()).thenReturn(location.toURI());
+		when(project.getClasspath()).thenReturn(mock(IClasspath.class));
+		String loadError = "ModelParseException: Unrecognised tag";
+
+		ProjectInformation information = new ProjectInformation(new ProjectLookup(new JavaProjectFinder() {
+
+			@Override
+			public Optional<IJavaProject> find(TextDocumentIdentifier doc) {
+				return Optional.empty();
+			}
+
+			@Override
+			public Collection<? extends IJavaProject> all() {
+				return List.of(project);
+			}
+
+			@Override
+			public String loadError(IJavaProject p) {
+				return p == project ? loadError : null;
+			}
+		}));
+
+		assertEquals(List.of(new Project("app", false, null, location.getPath(), loadError)), information.getProjectList());
 	}
 
 	@Test

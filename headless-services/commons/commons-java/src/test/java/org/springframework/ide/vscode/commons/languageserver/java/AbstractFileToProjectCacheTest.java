@@ -151,10 +151,56 @@ class AbstractFileToProjectCacheTest {
 		fileObserver.notifyFileChanged(buildFile.toURI().toASCIIString());
 
 		assertSame(project, cache.project(buildFile));
+		assertEquals("Exception: cannot parse build file", cache.loadError(project));
 		assertTrue(cache.loadFailures().isEmpty());
 		assertTrue(changedProjects.isEmpty());
 		assertTrue(deletedProjects.isEmpty());
 		verify(diagnosticService).diagnosticEvent(any(ShowMessageException.class));
+	}
+
+	@Test
+	void loadErrorIsClearedWhenModelCanBeLoadedAgain() throws Exception {
+		File buildFile = buildFile("project");
+		IJavaProject project = cache.project(buildFile);
+		assertNull(cache.loadError(project));
+
+		cache.broken = true;
+		fileObserver.notifyFileChanged(buildFile.toURI().toASCIIString());
+		assertNotNull(cache.loadError(project));
+
+		cache.broken = false;
+		fileObserver.notifyFileChanged(buildFile.toURI().toASCIIString());
+
+		assertNull(cache.loadError(project));
+		assertEquals(List.of(project), changedProjects);
+	}
+
+	@Test
+	void loadErrorBelongsToProjectOfChangedBuildFile() throws Exception {
+		File brokenBuildFile = buildFile("broken-project");
+		IJavaProject brokenProject = cache.project(brokenBuildFile);
+		IJavaProject otherProject = cache.project(buildFile("other-project"));
+
+		cache.broken = true;
+		fileObserver.notifyFileChanged(brokenBuildFile.toURI().toASCIIString());
+
+		assertNotNull(cache.loadError(brokenProject));
+		assertNull(cache.loadError(otherProject));
+	}
+
+	@Test
+	void projectCreatedAgainForDeletedBuildFileHasNoLoadError() throws Exception {
+		File buildFile = buildFile("project");
+		cache.project(buildFile);
+		cache.broken = true;
+		fileObserver.notifyFileChanged(buildFile.toURI().toASCIIString());
+
+		Files.delete(buildFile.toPath());
+		fileObserver.notifyFileDeleted(buildFile.toURI().toASCIIString());
+		cache.broken = false;
+		buildFile("project");
+
+		assertNull(cache.loadError(cache.project(buildFile)));
 	}
 
 	@Test

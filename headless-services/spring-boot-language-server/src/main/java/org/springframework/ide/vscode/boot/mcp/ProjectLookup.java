@@ -53,6 +53,14 @@ public class ProjectLookup {
 	}
 
 	/**
+	 * The reason why the model of the project cannot be loaded again after its build file changed, or null if the
+	 * model of the project is up to date. The project keeps its previous model in that case.
+	 */
+	public String loadError(IJavaProject project) {
+		return projectFinder.loadError(project);
+	}
+
+	/**
 	 * Finds the project with the given name, matching case-insensitively.
 	 *
 	 * @param projectName the IDE project name to look for

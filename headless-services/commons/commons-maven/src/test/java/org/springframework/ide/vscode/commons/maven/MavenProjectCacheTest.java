@@ -114,7 +114,7 @@ public class MavenProjectCacheTest {
 
 	@Test
 	public void testPomFileChanges() throws Exception {
-		MavenProjectCache cache = new MavenProjectCache(server, MavenCore.getDefault(), false, null, (uri, cpe) -> JavaDocProviders.createFor(cpe));
+		MavenProjectCache cache = new MavenProjectCache(server, MavenCore.getDefault(), null, (uri, cpe) -> JavaDocProviders.createFor(cpe));
 		IJavaProject[] projectChanged = new IJavaProject[] { null };
 		IJavaProject[] projectDeleted = new IJavaProject[] { null };
 		cache.addListener(new Listener() {
@@ -185,7 +185,7 @@ public class MavenProjectCacheTest {
 
 		assertFalse(classpathCacheFile.exists());
 
-		MavenProjectCache cache = new MavenProjectCache(server, MavenCore.getDefault(), true, cacheFolder, (uri, cpe) -> JavaDocProviders.createFor(cpe));
+		MavenProjectCache cache = new MavenProjectCache(server, MavenCore.getDefault(), cacheFolder, (uri, cpe) -> JavaDocProviders.createFor(cpe));
 		MavenJavaProject project = cache.project(pomFile);
 		assertTrue(project.getClasspath().getClasspathEntries().isEmpty());
 
@@ -205,7 +205,7 @@ public class MavenProjectCacheTest {
 		progressDone.set(false);
 
 		// Reset the cache
-		cache = new MavenProjectCache(server, MavenCore.getDefault(), true, cacheFolder, (uri, cpe) -> JavaDocProviders.createFor(cpe));
+		cache = new MavenProjectCache(server, MavenCore.getDefault(), cacheFolder, (uri, cpe) -> JavaDocProviders.createFor(cpe));
 
 		// Check loaded from cache file
 		project = cache.project(pomFile);
@@ -240,7 +240,7 @@ public class MavenProjectCacheTest {
 		DiagnosticService diagnosticService = mock(DiagnosticService.class);
 		when(server.getDiagnosticService()).thenReturn(diagnosticService);
 
-		MavenProjectCache cache = new MavenProjectCache(server, MavenCore.getDefault(), true, cacheFolder, (uri, cpe) -> JavaDocProviders.createFor(cpe));
+		MavenProjectCache cache = new MavenProjectCache(server, MavenCore.getDefault(), cacheFolder, (uri, cpe) -> JavaDocProviders.createFor(cpe));
 		MavenJavaProject project = cache.project(pomFile);
 		assertTrue(project.getClasspath().getClasspathEntries().isEmpty());
 

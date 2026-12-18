@@ -28,8 +28,8 @@ public class MavenProjectCache extends AbstractFileToProjectCache<MavenJavaProje
 	private MavenCore maven;
 	private JavadocService javadocService;
 
-	public MavenProjectCache(Sts4LanguageServer server, MavenCore maven, boolean asyncUpdate, Path projectCacheFolder, JavadocService javadocService) {
-		super(server, asyncUpdate, projectCacheFolder);
+	public MavenProjectCache(Sts4LanguageServer server, MavenCore maven, Path projectCacheFolder, JavadocService javadocService) {
+		super(server, projectCacheFolder);
 		this.maven = maven;
 		this.javadocService = javadocService;
 	}

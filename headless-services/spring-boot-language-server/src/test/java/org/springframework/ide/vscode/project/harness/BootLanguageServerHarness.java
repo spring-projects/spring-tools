@@ -167,11 +167,11 @@ public class BootLanguageServerHarness extends LanguageServerHarness {
 	public static BootLanguageServerParams createTestDefault(SimpleLanguageServer server, ValueProviderRegistry valueProviders) {
 		// Initialize project finders, project caches and project observers
 		CompositeJavaProjectFinder javaProjectFinder = new CompositeJavaProjectFinder();
-		MavenProjectCache mavenProjectCache = new MavenProjectCache(server, MavenCore.getDefault(), false, null, (uri, cpe) -> JavaDocProviders.createFor(cpe));
+		MavenProjectCache mavenProjectCache = new MavenProjectCache(server, MavenCore.getDefault(), null, (uri, cpe) -> JavaDocProviders.createFor(cpe));
 		mavenProjectCache.setAlwaysFireEventOnFileChanged(true);
 		javaProjectFinder.addJavaProjectFinder(new MavenProjectFinder(mavenProjectCache));
 
-		GradleProjectCache gradleProjectCache = new GradleProjectCache(server, GradleCore.getDefault(), false, null, (uri, cpe) -> JavaDocProviders.createFor(cpe));
+		GradleProjectCache gradleProjectCache = new GradleProjectCache(server, GradleCore.getDefault(), null, (uri, cpe) -> JavaDocProviders.createFor(cpe));
 		gradleProjectCache.setAlwaysFireEventOnFileChanged(true);
 		javaProjectFinder.addJavaProjectFinder(new GradleProjectFinder(gradleProjectCache));
 

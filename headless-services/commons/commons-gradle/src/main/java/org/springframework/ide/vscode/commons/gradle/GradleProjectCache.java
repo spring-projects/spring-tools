@@ -29,8 +29,8 @@ public class GradleProjectCache extends AbstractFileToProjectCache<GradleJavaPro
 	private GradleCore gradle;
 	private JavadocService javadocService;
 
-	public GradleProjectCache(Sts4LanguageServer server, GradleCore gradle, boolean asyncUpdate, Path projectCacheFolder, JavadocService javadocService) {
-		super(server, asyncUpdate, projectCacheFolder);
+	public GradleProjectCache(Sts4LanguageServer server, GradleCore gradle, Path projectCacheFolder, JavadocService javadocService) {
+		super(server, projectCacheFolder);
 		this.gradle = gradle;
 		this.javadocService = javadocService;
 	}

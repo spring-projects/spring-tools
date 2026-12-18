@@ -182,7 +182,7 @@ public class GradleProjectTest {
     }
 
 	private GradleProjectCache createProjectCache() {
-		return new GradleProjectCache(server, GradleCore.getDefault(), false, null, (uri, cpe) -> JavaDocProviders.createFor(cpe));
+		return new GradleProjectCache(server, GradleCore.getDefault(), null, (uri, cpe) -> JavaDocProviders.createFor(cpe));
 	}
 
     @Test

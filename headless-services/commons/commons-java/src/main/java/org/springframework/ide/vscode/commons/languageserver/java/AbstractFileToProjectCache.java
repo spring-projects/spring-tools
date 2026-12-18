@@ -16,7 +16,6 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Predicate;
@@ -49,20 +48,18 @@ public abstract class AbstractFileToProjectCache<P extends IJavaProject> extends
 
 	private final Map<File, List<String>> subscriptions = new ConcurrentHashMap<>();
 	private final Map<File, LoadFailure> loadFailures = new ConcurrentHashMap<>();
-	protected boolean asyncUpdate;
+
 	protected final Path projectCacheFolder;
 	private boolean alwaysFireEventOnUpdate;
 
 	private static AtomicInteger progressIdCt = new AtomicInteger(0);
 
-	public AbstractFileToProjectCache(Sts4LanguageServer server, boolean asyncUpdate, Path projectCacheFolder) {
+	public AbstractFileToProjectCache(Sts4LanguageServer server, Path projectCacheFolder) {
 		super(server);
 		this.projectCacheFolder = projectCacheFolder;
-		this.asyncUpdate = asyncUpdate;
 	}
 	
-	
-	final public void setAlwaysFireEventOnFileChanged(boolean alwaysFireEventOnUpdate) {
+	public void setAlwaysFireEventOnFileChanged(boolean alwaysFireEventOnUpdate) {
 		this.alwaysFireEventOnUpdate = alwaysFireEventOnUpdate;
 	}
 
@@ -124,7 +121,7 @@ public abstract class AbstractFileToProjectCache<P extends IJavaProject> extends
 		forgetLoadFailure(file); // before the project is announced
 		List<String> globPattern = Arrays.asList(file.toString().replace(File.separator, "/"));
 		List<String> projectSubscriptions = new ArrayList<>();
-		projectSubscriptions.add(getFileObserver().onFilesChanged(globPattern, (uris) -> performUpdate(project, asyncUpdate, true)));
+		projectSubscriptions.add(getFileObserver().onFilesChanged(globPattern, (uris) -> performUpdate(project)));
 		projectSubscriptions.add(getFileObserver().onFilesDeleted(globPattern, (uris) -> removeProject(file, project)));
 		subscriptions.put(file, projectSubscriptions);
 	}
@@ -155,27 +152,20 @@ public abstract class AbstractFileToProjectCache<P extends IJavaProject> extends
 	
 	/**
 	 * Loads the model of a newly created project. If the model cannot be loaded, the exception fails the creation of
-	 * the project, unless the model is loaded asynchronously.
+	 * the project
 	 */
-	final protected void loadModel(P project) throws Exception {
-		if (asyncUpdate) {
-			performUpdate(project, true, true);
-		} else {
-			update(project);
-		}
+	protected void loadModel(P project) throws Exception {
+		update(project);
 	}
 
-	final protected void performUpdate(P project, boolean async, boolean notify) {
-		final ProgressService progressService = server.getProgressService();
+	protected void performUpdate(P project) {
+		ProgressService progressService = server.getProgressService();
 		final IndefiniteProgressTask progress = progressService == null ? null
 				: progressService.createIndefiniteProgressTask(getProgressId(),
 						"Updating data for project '" + project.getElementName() + "'", null);
-		if (async) {
-			CompletableFuture.supplyAsync(() -> updateOrReport(project)).thenAccept((changed) -> afterUpdate(project, changed, notify, progress));
-		} else {
-			boolean changed = updateOrReport(project);
-			afterUpdate(project, changed, notify, progress);
-		}
+
+		boolean changed = updateOrReport(project);
+		afterUpdate(project, changed, progress);
 	}
 
 	private boolean updateOrReport(P project) {
@@ -192,14 +182,12 @@ public abstract class AbstractFileToProjectCache<P extends IJavaProject> extends
 				new MessageParams(MessageType.Error, "Cannot load project model from: " + location), error));
 	}
 	
-	private void afterUpdate(P project, boolean changed, boolean notify, IndefiniteProgressTask progress) {
+	private void afterUpdate(P project, boolean changed, IndefiniteProgressTask progress) {
 		if (progress != null) {
 			progress.done();
 		}
 		if (changed || alwaysFireEventOnUpdate) {
-			if (notify) {
-				notifyProjectChanged(project, false);
-			}
+			notifyProjectChanged(project, false);
 		}
 	}
 	

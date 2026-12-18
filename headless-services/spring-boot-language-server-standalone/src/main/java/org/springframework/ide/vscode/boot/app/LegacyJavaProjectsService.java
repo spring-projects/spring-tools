@@ -70,12 +70,10 @@ public class LegacyJavaProjectsService implements JavaProjectsService, Applicati
 
 	public LegacyJavaProjectsService(SimpleLanguageServer server, StandaloneProperties properties) {
 		this.properties = properties;
-		this.mavenProjectCache = new MavenProjectCache(server, MavenCore.getDefault(), false, null,
-					(uri, cpe) -> JavaDocProviders.createFor(cpe));
+		this.mavenProjectCache = new MavenProjectCache(server, MavenCore.getDefault(), null, (uri, cpe) -> JavaDocProviders.createFor(cpe));
 		this.mavenProjectCache.setAlwaysFireEventOnFileChanged(true);
 
-		this.gradleProjectCache = new GradleProjectCache(server, GradleCore.getDefault(), false, null,
-					(uri, cpe) -> JavaDocProviders.createFor(cpe));
+		this.gradleProjectCache = new GradleProjectCache(server, GradleCore.getDefault(), null, (uri, cpe) -> JavaDocProviders.createFor(cpe));
 		this.gradleProjectCache.setAlwaysFireEventOnFileChanged(true);
 		
 		this.projectFinder = new CompositeJavaProjectFinder();

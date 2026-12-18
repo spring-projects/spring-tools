@@ -196,7 +196,7 @@ class AbstractFileToProjectCacheTest {
 		int loads;
 
 		TestProjectCache(Sts4LanguageServer server) {
-			super(server, false, null);
+			super(server, null);
 		}
 
 		@Override

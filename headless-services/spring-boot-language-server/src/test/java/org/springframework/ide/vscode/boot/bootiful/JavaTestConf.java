@@ -1,5 +1,5 @@
 /*******************************************************************************
- * Copyright (c) 2020 Pivotal, Inc.
+ * Copyright (c) 2020, 2026 Pivotal, Inc.
  * All rights reserved. This program and the accompanying materials
  * are made available under the terms of the Eclipse Public License v1.0
  * which accompanies this distribution, and is available at
@@ -43,10 +43,10 @@ public class JavaTestConf {
 
 		JavadocService javadocService = (uri, cpe) -> JavaDocProviders.createFor(cpe);
 
-		MavenProjectCache mavenProjectCache = new MavenProjectCache(server, MavenCore.getDefault(), true, Paths.get(IJavaProject.PROJECT_CACHE_FOLDER), javadocService);
+		MavenProjectCache mavenProjectCache = new MavenProjectCache(server, MavenCore.getDefault(), Paths.get(IJavaProject.PROJECT_CACHE_FOLDER), javadocService);
 		javaProjectFinder.addJavaProjectFinder(new MavenProjectFinder(mavenProjectCache));
 
-		GradleProjectCache gradleProjectCache = new GradleProjectCache(server, GradleCore.getDefault(), true, Paths.get(IJavaProject.PROJECT_CACHE_FOLDER), javadocService);
+		GradleProjectCache gradleProjectCache = new GradleProjectCache(server, GradleCore.getDefault(), Paths.get(IJavaProject.PROJECT_CACHE_FOLDER), javadocService);
 		javaProjectFinder.addJavaProjectFinder(new GradleProjectFinder(gradleProjectCache));
 
 		CompositeProjectOvserver projectObserver = new CompositeProjectOvserver(Arrays.asList(mavenProjectCache, gradleProjectCache));

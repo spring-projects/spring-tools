@@ -240,6 +240,18 @@
       </page>
       <page
             category="org.springsource.ide.eclipse.commons.preferencePage"
+            class="org.springframework.tooling.boot.ls.prefs.StructureViewPreferencePage"
+            id="org.springframework.tooling.boot.ls.structure"
+            name="Logical Structure">
+      </page>
+      <page
+            category="org.springsource.ide.eclipse.commons.preferencePage"
+            class="org.springframework.tooling.boot.ls.prefs.LombokPreferencePage"
+            id="org.springframework.tooling.boot.ls.lombok"
+            name="Lombok">
+      </page>
+      <page
+            category="org.springsource.ide.eclipse.commons.preferencePage"
             class="org.springframework.tooling.boot.ls.prefs.LiveInformationPreferencePage"
             id="org.springframework.tooling.boot.ls.liveInfo"
             name="Live Information">

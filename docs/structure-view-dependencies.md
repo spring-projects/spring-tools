@@ -1391,7 +1391,7 @@ dependencies - on the same protocol. The language server was not touched.
 | `structure.showChanges` | `ShowChangesAction`: opens the file in its editor and runs the "Compare With HEAD" command of EGit (`org.eclipse.egit.ui.team.CompareWithHead`) on it, like the Team menu does. EGit is not a dependency of the bundle; the action says so if it is not installed. Unlike VSCode, the compare editor does not scroll to the node. |
 | `OPEN_JAVA_ELEMENT_CMD` (`resolveLocation`) | `JavaElementOpener`: no round trip to the server - the view finds the element with `JavaData.findElement` and opens it with `JavaUI.openInEditor`, falling back to the class like the server does. |
 | `sts/setConfiguration` (`set-configuration.ts`) | `BootLanguageClientImpl`, the client class of the Boot language server only (the shared `STS4LanguageClientImpl` serves all the language servers): it writes `boot-java.structure.git-baseline-enabled` / `-prompt` into the preferences, and the usual change listener sends them on. |
-| `boot-java.structure.*` settings | `Constants`, `PrefsInitializer`, `BootJavaPreferencesPage` and `DelegatingStreamConnectionProvider.sendConfiguration` |
+| `boot-java.structure.*` settings | `Constants`, `PrefsInitializer`, `StructureViewPreferencePage` and `DelegatingStreamConnectionProvider.sendConfiguration` |
 
 Where things are in the UI: the three toggles ("Include Dependencies", "Highlight Changes", "Hide
 Unchanged Nodes") are check items of the view menu; "Select Dependencies...", the baseline commands

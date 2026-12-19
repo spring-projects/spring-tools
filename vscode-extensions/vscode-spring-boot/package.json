@@ -510,21 +510,6 @@
             "default": false,
             "description": "Enable/Disable indexing of Kotlin source files (experimental, early version: Spring stereotypes, beans and request mappings)"
           },
-          "boot-java.lombok.on": {
-            "type": "boolean",
-            "default": false,
-            "description": "Enable/Disable taking the constructors Lombok generates into account when indexing Java sources, e.g. for injection points"
-          },
-          "boot-java.lombok.field-defaults-final": {
-            "type": "boolean",
-            "default": false,
-            "description": "Lombok: treat all fields as final unless marked @NonFinal, as with `lombok.fieldDefaults.defaultFinal = true` in lombok.config"
-          },
-          "boot-java.lombok.copy-spring-annotations": {
-            "type": "boolean",
-            "default": false,
-            "description": "Lombok: copy Spring's @Qualifier and @Value from fields onto the generated constructor parameters, as with `lombok.copyableAnnotations` in lombok.config"
-          },
           "boot-java.support-spring-xml-config.on": {
             "type": "boolean",
             "default": false,
@@ -589,32 +574,6 @@
             "type": "boolean",
             "default": true,
             "description": "Beans structure tree in the outline view (experimental)"
-          },
-          "boot-java.structure.git-baseline-enabled": {
-            "type": "boolean",
-            "default": false,
-            "description": "Logical Structure view: automatically capture a diff baseline on every git commit, so changes are always highlighted against the last commit without manually capturing a baseline. A project opened with uncommitted changes gets its first baseline at its next commit, so that those changes stay visible. When off, baselines are captured manually only - and you are asked whether to turn this on when you turn on highlighting changes."
-          },
-          "boot-java.structure.git-baseline-prompt": {
-            "type": "boolean",
-            "default": true,
-            "description": "Logical Structure view: ask whether to turn on the automatic git baseline (`boot-java.structure.git-baseline-enabled`) when you turn on highlighting changes while it is off."
-          },
-          "boot-java.structure.package-nodes": {
-            "type": "boolean",
-            "default": true,
-            "description": "Logical Structure view: show a node for each top-level package of a project when its types are in more than one. Turn off to show the stereotype groups and types right below the project node, whatever their packages. Does not apply to Spring Modulith projects, which are structured by their application modules."
-          },
-          "boot-java.structure.show-non-spring-projects": {
-            "type": "boolean",
-            "default": false,
-            "description": "Logical Structure view: also show projects that are not Spring projects. Off by default, so only Spring projects are shown."
-          },
-          "boot-java.structure.baseline-history-size": {
-            "type": "integer",
-            "default": 10,
-            "minimum": 1,
-            "description": "Logical Structure view: how many past commit snapshots to retain per project. The most recent one is always what changes are highlighted against; older ones are kept so a commit's snapshot can be recognized later by its message."
           },
           "boot-java.java.codelens-over-query-methods": {
             "type": "boolean",
@@ -694,6 +653,61 @@
             "type": "boolean",
             "default": false,
             "description": "Explain SpEL expressions, Spring Data queries, and AOP annotations using AI Assistant"
+          }
+        }
+      },
+      {
+        "id": "structure",
+        "title": "Logical Structure View",
+        "order": 110,
+        "properties": {
+          "boot-java.structure.git-baseline-enabled": {
+            "type": "boolean",
+            "default": false,
+            "description": "Logical Structure view: automatically capture a diff baseline on every git commit, so changes are always highlighted against the last commit without manually capturing a baseline. A project opened with uncommitted changes gets its first baseline at its next commit, so that those changes stay visible. When off, baselines are captured manually only - and you are asked whether to turn this on when you turn on highlighting changes."
+          },
+          "boot-java.structure.git-baseline-prompt": {
+            "type": "boolean",
+            "default": true,
+            "description": "Logical Structure view: ask whether to turn on the automatic git baseline (`boot-java.structure.git-baseline-enabled`) when you turn on highlighting changes while it is off."
+          },
+          "boot-java.structure.package-nodes": {
+            "type": "boolean",
+            "default": true,
+            "description": "Logical Structure view: show a node for each top-level package of a project when its types are in more than one. Turn off to show the stereotype groups and types right below the project node, whatever their packages. Does not apply to Spring Modulith projects, which are structured by their application modules."
+          },
+          "boot-java.structure.show-non-spring-projects": {
+            "type": "boolean",
+            "default": false,
+            "description": "Logical Structure view: also show projects that are not Spring projects. Off by default, so only Spring projects are shown."
+          },
+          "boot-java.structure.baseline-history-size": {
+            "type": "integer",
+            "default": 10,
+            "minimum": 1,
+            "description": "Logical Structure view: how many past commit snapshots to retain per project. The most recent one is always what changes are highlighted against; older ones are kept so a commit's snapshot can be recognized later by its message."
+          }
+        }
+      },
+      {
+        "id": "lombok",
+        "title": "Lombok",
+        "order": 120,
+        "properties": {
+          "boot-java.lombok.on": {
+            "type": "boolean",
+            "default": false,
+            "description": "Enable/Disable taking the constructors Lombok generates into account when indexing Java sources, e.g. for injection points"
+          },
+          "boot-java.lombok.field-defaults-final": {
+            "type": "boolean",
+            "default": false,
+            "description": "Lombok: treat all fields as final unless marked @NonFinal, as with `lombok.fieldDefaults.defaultFinal = true` in lombok.config"
+          },
+          "boot-java.lombok.copy-spring-annotations": {
+            "type": "boolean",
+            "default": false,
+            "description": "Lombok: copy Spring's @Qualifier and @Value from fields onto the generated constructor parameters, as with `lombok.copyableAnnotations` in lombok.config"
           }
         }
       },

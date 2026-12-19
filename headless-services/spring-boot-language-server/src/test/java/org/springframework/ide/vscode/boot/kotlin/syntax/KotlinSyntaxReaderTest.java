@@ -1364,4 +1364,77 @@ public class KotlinSyntaxReaderTest {
 		}
 	}
 
+	@Test
+	void severalValuesByPositionAreOneArrayForTheValueAttribute() {
+		String source = """
+				@GetMapping("/a", "/b")
+				class A
+
+				@RequestMapping("/a", *arrayOf("/b", "/c"), method = [GET])
+				class B
+
+				@GetMapping("/a")
+				class C
+				""";
+
+		KotlinSyntax.File file = read(source);
+
+		AnnotationUse a = file.classes().get(0).annotations().get(0);
+		assertThat(a.arguments()).hasSize(2); // as written
+		assertThat(a.attributes()).hasSize(1);
+		assertThat(a.attributes().get(0).name()).isNull();
+		assertThat(a.attributes().get(0).value()).isEqualTo(new ArrayValue(List.of(new StringValue("/a"), new StringValue("/b"))));
+		assertThat(text(source, a.attributes().get(0).range())).isEqualTo("\"/a\", \"/b\"");
+		assertThat(text(source, ((ArrayValue) a.attributes().get(0).value()).rangeOf(1))).isEqualTo("\"/b\"");
+
+		AnnotationUse b = file.classes().get(1).annotations().get(0);
+		assertThat(b.attributes()).hasSize(2);
+		assertThat(b.attributes().get(0).value()).isEqualTo(new ArrayValue(List.of(new StringValue("/a"), new StringValue("/b"), new StringValue("/c"))));
+		assertThat(b.attributes().get(1).name()).isEqualTo("method");
+
+		// a single value stays what it is
+		AnnotationUse c = file.classes().get(2).annotations().get(0);
+		assertThat(c.attributes()).isSameAs(c.arguments());
+		assertThat(c.attributes().get(0).value()).isEqualTo(new StringValue("/a"));
+	}
+
+	@Test
+	void negativeNumbersAndCharacters() {
+		KotlinSyntax.File file = read("""
+				@A(-1, fixedDelay = -1L, hex = -0xFF, plus = +5, real = -1.5, letter = 'a', tab = '\\t', unicode = '\\u0041', negated = -X)
+				class A
+				""");
+
+		List<KotlinSyntax.Argument> arguments = file.classes().get(0).annotations().get(0).arguments();
+		assertThat(arguments.stream().map(KotlinSyntax.Argument::value)).containsExactly(
+				new NumberValue("-1"), new NumberValue("-1L"), new NumberValue("-0xFF"), new NumberValue("5"), new NumberValue("-1.5"),
+				new KotlinSyntax.CharValue('a'), new KotlinSyntax.CharValue('\t'), new KotlinSyntax.CharValue('A'),
+				new UnsupportedValue("-X"));
+	}
+
+	@Test
+	void functionsThatAreSetToAnExpression() {
+		KotlinSyntax.File file = read("""
+				class A {
+					fun block() {}
+					fun declared(): Foo = Foo()
+					fun created() = Foo(1, "a")
+					fun qualified() = a.b.Foo()
+					fun generic() = Holder<String>()
+					fun parenthesized() = (Foo())
+					fun chained() = Builder().build()
+					fun literal() = "text"
+					fun withDefault(a: Int = 1) {}
+				}
+				""");
+
+		List<Function> functions = file.classes().get(0).functions();
+		assertThat(functions.stream().map(Function::name))
+				.containsExactly("block", "declared", "created", "qualified", "generic", "parenthesized", "chained", "literal", "withDefault");
+		assertThat(functions.stream().map(Function::expressionBody)).containsExactly(false, true, true, true, true, true, true, true, false);
+		assertThat(functions.stream().map(f -> f.createdType() != null ? f.createdType().name() : null))
+				.containsExactly(null, "Foo", "Foo", "a.b.Foo", "Holder", "Foo", null, null, null);
+		assertThat(functions.get(4).createdType().arguments().get(0).name()).isEqualTo("String");
+	}
+
 }

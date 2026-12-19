@@ -10,6 +10,7 @@
  *******************************************************************************/
 package org.springframework.ide.vscode.boot.java.utils;
 
+import java.util.Collection;
 import java.util.List;
 
 import org.eclipse.lsp4j.DocumentSymbol;
@@ -31,5 +32,16 @@ public interface SpringIndexer {
 	void updateFile(IJavaProject project, DocumentDescriptor updatedDoc, String content) throws Exception;
 	void updateFiles(IJavaProject project, DocumentDescriptor[] updatedDocs) throws Exception;
 	void removeFiles(IJavaProject project, String[] docURIs) throws Exception;
+
+	/**
+	 * The documents of the project under the given paths that this indexer keeps something about
+	 * though they may have no elements in the index. They are removed (see {@link #removeFiles})
+	 * when the paths are deleted, in addition to the documents the index knows.
+	 *
+	 * @param pathURIs the URIs of files or folders
+	 */
+	default Collection<String> getTrackedDocuments(IJavaProject project, String[] pathURIs) {
+		return List.of();
+	}
 
 }

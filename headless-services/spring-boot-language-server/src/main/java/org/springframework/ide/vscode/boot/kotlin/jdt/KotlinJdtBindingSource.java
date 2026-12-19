@@ -32,6 +32,7 @@ import org.eclipse.jdt.core.dom.Name;
 import org.eclipse.jdt.core.dom.NormalAnnotation;
 import org.eclipse.jdt.core.dom.NumberLiteral;
 import org.eclipse.jdt.core.dom.PackageDeclaration;
+import org.eclipse.jdt.core.dom.PrefixExpression;
 import org.eclipse.jdt.core.dom.QualifiedName;
 import org.eclipse.jdt.core.dom.SimpleType;
 import org.eclipse.jdt.core.dom.SingleVariableDeclaration;
@@ -44,6 +45,7 @@ import org.springframework.ide.vscode.boot.kotlin.bindings.ResolvedMemberValuePa
 import org.springframework.ide.vscode.boot.kotlin.bindings.ResolvedMethod;
 import org.springframework.ide.vscode.boot.kotlin.bindings.ResolvedPackage;
 import org.springframework.ide.vscode.boot.kotlin.bindings.ResolvedVariable;
+import org.springframework.ide.vscode.boot.kotlin.bindings.KotlinConstantResolver;
 import org.springframework.ide.vscode.boot.kotlin.bindings.KotlinNodeBindings;
 import org.springframework.ide.vscode.boot.kotlin.bindings.KotlinTypeResolver;
 
@@ -198,22 +200,26 @@ public final class KotlinJdtBindingSource implements JdtBindingSource {
 		if (expression instanceof NumberLiteral number) {
 			return numberValue(number.getToken());
 		}
+		if (expression instanceof PrefixExpression prefix && prefix.getOperator() == PrefixExpression.Operator.MINUS
+				&& prefix.getOperand() instanceof NumberLiteral number) {
+			return numberValue("-" + number.getToken());
+		}
 		return null;
 	}
 
 	private static Object numberValue(String token) {
 		try {
 			String text = token.replace("_", "");
-			if (text.endsWith("L") || text.endsWith("l")) {
-				return Long.decode(text.substring(0, text.length() - 1));
+
+			// first, as a hexadecimal number can end with what marks a float or a double: 0xFF, 0x0D
+			Object whole = KotlinConstantResolver.parseWholeNumber(text);
+			if (whole != null) {
+				return whole;
 			}
 			if (text.endsWith("f") || text.endsWith("F")) {
 				return Float.valueOf(text);
 			}
-			if (text.contains(".") || text.endsWith("d") || text.endsWith("D")) {
-				return Double.valueOf(text);
-			}
-			return Integer.decode(text);
+			return Double.valueOf(text);
 		}
 		catch (NumberFormatException e) {
 			return null;

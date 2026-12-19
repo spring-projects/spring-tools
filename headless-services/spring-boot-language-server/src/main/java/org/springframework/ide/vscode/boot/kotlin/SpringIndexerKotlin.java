@@ -57,6 +57,7 @@ import org.springframework.ide.vscode.boot.kotlin.syntax.KotlinSyntax;
 import org.springframework.ide.vscode.commons.jandex.JandexClasspath;
 import org.springframework.ide.vscode.commons.protocol.java.Classpath;
 import org.springframework.ide.vscode.commons.protocol.java.Classpath.CPE;
+import org.springframework.ide.vscode.commons.java.ClasspathIndex;
 import org.springframework.ide.vscode.commons.java.IJavaProject;
 import org.springframework.ide.vscode.commons.java.JavaProject;
 import org.springframework.ide.vscode.commons.languageserver.reconcile.IProblemCollector;
@@ -117,6 +118,8 @@ public class SpringIndexerKotlin implements SpringIndexer {
 		/** the classes in the Kotlin sources of the project, which come before the ones of the modules it depends on */
 		final KotlinDeclarationIndex declarations = new KotlinDeclarationIndex(dependencyDeclarations);
 		final KotlinTypeResolver resolver;
+		/** where the types of the classpath come from, see the constructor */
+		final ClasspathIndex classpath;
 		final Set<String> publishedDocs = ConcurrentHashMap.newKeySet();
 
 		/** the source folders of the modules the project depends on, see {@link SpringIndexerKotlin#dependencySourceFolders} */
@@ -137,7 +140,8 @@ public class SpringIndexerKotlin implements SpringIndexer {
 		ProjectState(IJavaProject project, FileObserver fileObserver, Set<Path> dependencyFolders) {
 			this.dependencyFolders = dependencyFolders;
 			this.ownIndex = project instanceof JavaProject ? null : new JandexClasspath(project.getClasspath(), fileObserver, null);
-			this.resolver = new KotlinTypeResolver(ownIndex != null ? ownIndex : project.getIndex(), declarations);
+			this.classpath = ownIndex != null ? ownIndex : project.getIndex();
+			this.resolver = new KotlinTypeResolver(classpath, declarations);
 		}
 
 		boolean isInDependencyFolders(String file) {
@@ -259,9 +263,11 @@ public class SpringIndexerKotlin implements SpringIndexer {
 
 		updateDependentProjects(project, updatedDocs, content);
 
+		// A project without a state is one that was not initialized, and whether a project is indexed
+		// at all is decided where it is initialized (it has to be a Spring project). So the change of
+		// a file does not index it, the projects that depend on it have heard about the file above.
 		ProjectState state = projects.get(project.getElementName());
 		if (state == null) {
-			initializeProject(project, false);
 			return;
 		}
 
@@ -337,18 +343,35 @@ public class SpringIndexerKotlin implements SpringIndexer {
 			state.resolver.clearCaches();
 		}
 
-		// the projects that depend on the module of the files
-		for (Map.Entry<String, ProjectState> entry : projects.entrySet()) {
-			if (!entry.getKey().equals(project.getElementName())) {
-				boolean removed = false;
-				for (String docURI : docURIs) {
-					removed |= entry.getValue().dependencyDeclarations.remove(docURI);
-				}
-				if (removed) {
-					entry.getValue().resolver.clearCaches();
-				}
+		// the projects that depend on the module of the files, which can be this project as well: it
+		// is asked to remove the files of a module it depends on if that module is not indexed itself
+		for (ProjectState dependent : projects.values()) {
+			boolean removed = false;
+			for (String docURI : docURIs) {
+				removed |= dependent.dependencyDeclarations.remove(docURI);
+			}
+			if (removed) {
+				dependent.resolver.clearCaches();
 			}
 		}
+	}
+
+	/**
+	 * Every Kotlin file of the project takes part in the type resolution, also one that has nothing
+	 * in the index: a file with constants only, or with classes that are no Spring components. The
+	 * index does not know about such a file, so nobody would ask to remove it when it is deleted,
+	 * and its classes and constants would still be found.
+	 */
+	@Override
+	public Collection<String> getTrackedDocuments(IJavaProject project, String[] pathURIs) {
+		ProjectState state = projects.get(project.getElementName());
+		if (state == null || pathURIs == null) {
+			return List.of();
+		}
+
+		return Stream.concat(state.declarations.files().stream(), state.dependencyDeclarations.files().stream())
+				.filter(docURI -> Arrays.stream(pathURIs).anyMatch(docURI::startsWith))
+				.collect(Collectors.toSet());
 	}
 
 	@Override
@@ -369,12 +392,16 @@ public class SpringIndexerKotlin implements SpringIndexer {
 		String file = UriUtil.toFileString(docURI);
 		KotlinSyntax.File syntax = reader.read(fileName(file), content);
 
-		// the file takes part with what the editor has, in the declarations of the project
-		state.declarations.put(docURI, syntax);
-		state.resolver.clearCaches();
+		// The file takes part with what the editor has, which may never be saved. So it does not go
+		// into the declarations of the project, which the indexing of the other files works with (on
+		// another thread): it comes on top of them, for this outline only. A class that the editor does
+		// not have anymore is still found there as the one that was saved.
+		KotlinDeclarationIndex withEditorContent = new KotlinDeclarationIndex(state.declarations);
+		withEditorContent.put(docURI, syntax);
+		KotlinTypeResolver resolver = new KotlinTypeResolver(state.classpath, withEditorContent);
 
 		SpringIndexerJavaScanResult result = new SpringIndexerJavaScanResult(project, new String[] { file });
-		scanFile(project, new AnnotationHierarchies(), state, docURI, file, 0, content, syntax, result);
+		scanFile(project, new AnnotationHierarchies(), resolver, docURI, file, 0, content, syntax, result);
 
 		return SpringIndexToSymbolsConverter.createDocumentSymbols(result.getGeneratedIndexElements().stream()
 				.map(CachedIndexElement::getIndexElement)
@@ -415,7 +442,7 @@ public class SpringIndexerKotlin implements SpringIndexer {
 
 		for (DocumentDescriptor doc : syntaxes.keySet()) {
 			try {
-				scanFile(project, hierarchies, state, doc.getDocURI(), doc.getFile(), doc.getLastModified(), contents.get(doc), syntaxes.get(doc), result);
+				scanFile(project, hierarchies, state.resolver, doc.getDocURI(), doc.getFile(), doc.getLastModified(), contents.get(doc), syntaxes.get(doc), result);
 				state.publishedDocs.add(doc.getDocURI());
 			}
 			catch (RuntimeException e) {
@@ -426,10 +453,10 @@ public class SpringIndexerKotlin implements SpringIndexer {
 		result.publishResults(symbolHandler);
 	}
 
-	private void scanFile(IJavaProject project, AnnotationHierarchies hierarchies, ProjectState state, String docURI, String file,
+	private void scanFile(IJavaProject project, AnnotationHierarchies hierarchies, KotlinTypeResolver resolver, String docURI, String file,
 			long lastModified, String content, KotlinSyntax.File syntax, SpringIndexerJavaScanResult result) {
 
-		KotlinDomBuilder.Result built = domBuilder.build(syntax, state.resolver);
+		KotlinDomBuilder.Result built = domBuilder.build(syntax, resolver);
 		AnnotationHierarchies.set(built.compilationUnit(), hierarchies);
 
 		TextDocument doc = DocumentUtils.createTempTextDocument(docURI, content);

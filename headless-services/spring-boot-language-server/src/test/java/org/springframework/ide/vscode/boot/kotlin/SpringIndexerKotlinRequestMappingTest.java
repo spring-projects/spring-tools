@@ -393,4 +393,35 @@ public class SpringIndexerKotlinRequestMappingTest {
 		return result;
 	}
 
+	@Test
+	void severalPathsThatArePassedByPosition() throws Exception {
+		java.nio.file.Path file = kotlinDirectory.toPath().resolve("src/main/kotlin/org/test/PositionalPathsController.kt");
+		String docUri = file.toUri().toString();
+
+		java.nio.file.Files.writeString(file, """
+				package org.test
+
+				import org.springframework.web.bind.annotation.GetMapping
+				import org.springframework.web.bind.annotation.RequestMapping
+				import org.springframework.web.bind.annotation.RestController
+
+				@RestController
+				@RequestMapping("/a", "/b")
+				class PositionalPathsController {
+
+					@GetMapping("/one", "/two")
+					fun hello() = "hello"
+				}
+				""");
+
+		try {
+			indexer.createDocument(docUri).get(10, TimeUnit.SECONDS);
+			assertEquals(List.of("/a/one", "/a/two", "/b/one", "/b/two"), paths(kotlinMappings("positionalPathsController")));
+		}
+		finally {
+			java.nio.file.Files.deleteIfExists(file);
+			indexer.deleteDocument(docUri).get(10, TimeUnit.SECONDS);
+		}
+	}
+
 }

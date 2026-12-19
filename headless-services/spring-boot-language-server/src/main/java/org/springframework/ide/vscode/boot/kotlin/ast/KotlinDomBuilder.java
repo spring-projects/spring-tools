@@ -31,6 +31,7 @@ import org.eclipse.jdt.core.dom.MethodDeclaration;
 import org.eclipse.jdt.core.dom.Name;
 import org.eclipse.jdt.core.dom.NormalAnnotation;
 import org.eclipse.jdt.core.dom.NumberLiteral;
+import org.eclipse.jdt.core.dom.PrefixExpression;
 import org.eclipse.jdt.core.dom.PackageDeclaration;
 import org.eclipse.jdt.core.dom.SimpleName;
 import org.eclipse.jdt.core.dom.SimpleType;
@@ -51,6 +52,7 @@ import org.springframework.ide.vscode.boot.kotlin.syntax.KotlinSyntax.Annotation
 import org.springframework.ide.vscode.boot.kotlin.syntax.KotlinSyntax.Argument;
 import org.springframework.ide.vscode.boot.kotlin.syntax.KotlinSyntax.ArrayValue;
 import org.springframework.ide.vscode.boot.kotlin.syntax.KotlinSyntax.BooleanValue;
+import org.springframework.ide.vscode.boot.kotlin.syntax.KotlinSyntax.CharValue;
 import org.springframework.ide.vscode.boot.kotlin.syntax.KotlinSyntax.ClassDeclaration;
 import org.springframework.ide.vscode.boot.kotlin.syntax.KotlinSyntax.ClassKind;
 import org.springframework.ide.vscode.boot.kotlin.syntax.KotlinSyntax.ClassValue;
@@ -311,7 +313,7 @@ public class KotlinDomBuilder {
 	private Annotation buildAnnotation(AST ast, KotlinNodeBindings bindings, AnnotationUse use, KotlinSourceClass scope) {
 		List<Argument> arguments = new ArrayList<>();
 		List<Expression> values = new ArrayList<>();
-		for (Argument argument : use.arguments()) {
+		for (Argument argument : use.attributes()) {
 			Expression value = expression(ast, bindings, argument.value(), argument.valueRange(), scope);
 			if (value != null) {
 				arguments.add(argument);
@@ -338,7 +340,8 @@ public class KotlinDomBuilder {
 			for (int i = 0; i < arguments.size(); i++) {
 				Argument argument = arguments.get(i);
 				MemberValuePair pair = ast.newMemberValuePair();
-				String pairName = argument.name() != null ? argument.name() : (i == 0 ? "value" : "arg" + i);
+				// the argument that is passed by position is the one that is called value, there is one at most
+				String pairName = argument.name() != null ? argument.name() : "value";
 				pair.setName(simpleName(ast, pairName, new Range(argument.range().start(), argument.name() != null ? argument.name().length() : 0)));
 				pair.setValue(values.get(i));
 				range(pair, argument.range());
@@ -370,14 +373,12 @@ public class KotlinDomBuilder {
 			result = literal;
 		}
 		else if (value instanceof NumberValue number) {
-			try {
-				NumberLiteral literal = ast.newNumberLiteral();
-				literal.setToken(number.token());
-				result = literal;
-			}
-			catch (IllegalArgumentException e) {
-				// a number that is written in a way Java does not know
-			}
+			result = numberOf(ast, number.token());
+		}
+		else if (value instanceof CharValue character) {
+			CharacterLiteral literal = ast.newCharacterLiteral();
+			literal.setCharValue(character.value());
+			result = literal;
 		}
 		else if (value instanceof BooleanValue bool) {
 			result = ast.newBooleanLiteral(bool.value());
@@ -420,6 +421,30 @@ public class KotlinDomBuilder {
 		return result;
 	}
 
+	/**
+	 * A number, where a negative one is what it is in Java: the minus applied to the number.
+	 *
+	 * @return null for a number that is written in a way Java does not know
+	 */
+	private Expression numberOf(AST ast, String token) {
+		try {
+			boolean negative = token.startsWith("-");
+			NumberLiteral literal = ast.newNumberLiteral();
+			literal.setToken(negative ? token.substring(1) : token);
+			if (!negative) {
+				return literal;
+			}
+
+			PrefixExpression minus = ast.newPrefixExpression();
+			minus.setOperator(PrefixExpression.Operator.MINUS);
+			minus.setOperand(literal);
+			return minus;
+		}
+		catch (IllegalArgumentException e) {
+			return null;
+		}
+	}
+
 	/** the literal for the value of a constant, null if there is none for it */
 	private Expression literalOf(AST ast, Object constant) {
 		try {
@@ -437,14 +462,10 @@ public class KotlinDomBuilder {
 				return literal;
 			}
 			else if (constant instanceof Long number) {
-				NumberLiteral literal = ast.newNumberLiteral();
-				literal.setToken(number + "L");
-				return literal;
+				return numberOf(ast, number + "L");
 			}
 			else if (constant instanceof Number number) {
-				NumberLiteral literal = ast.newNumberLiteral();
-				literal.setToken(number.toString());
-				return literal;
+				return numberOf(ast, number.toString());
 			}
 		}
 		catch (IllegalArgumentException e) {

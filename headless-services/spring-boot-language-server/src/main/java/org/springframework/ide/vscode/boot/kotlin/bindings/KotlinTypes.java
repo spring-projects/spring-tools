@@ -258,6 +258,10 @@ final class KotlinTypes {
 		@Override
 		public String getBinaryName() {
 			String componentName = component.getBinaryName();
+			if (componentName == null) {
+				// a type variable has no binary name: on the JVM, an array of it is an array of what is left of it
+				componentName = "java.lang.Object";
+			}
 			if (component instanceof PrimitiveType || componentName.startsWith("[")) {
 				return "[" + componentName;
 			}
@@ -758,14 +762,10 @@ final class KotlinTypes {
 		public synchronized List<ResolvedMemberValuePair> getDeclaredMemberValuePairs() {
 			if (pairs == null) {
 				List<ResolvedMemberValuePair> result = new ArrayList<>();
-				boolean first = true;
-				for (KotlinSyntax.Argument argument : use.arguments()) {
-					// the argument that is passed by position is the one that is called value
-					String name = argument.name() != null ? argument.name() : (first ? "value" : null);
-					first = false;
-					if (name != null) {
-						result.add(new KotlinMemberValuePair(name, resolver.bindingValue(argument.value(), file, scope)));
-					}
+				for (KotlinSyntax.Argument argument : use.attributes()) {
+					// the argument that is passed by position is the one that is called value, there is one at most
+					String name = argument.name() != null ? argument.name() : "value";
+					result.add(new KotlinMemberValuePair(name, resolver.bindingValue(argument.value(), file, scope)));
 				}
 				pairs = result;
 			}

@@ -17,6 +17,7 @@ import org.springframework.ide.vscode.boot.kotlin.syntax.KotlinSyntax.Annotation
 import org.springframework.ide.vscode.boot.kotlin.syntax.KotlinSyntax.Argument;
 import org.springframework.ide.vscode.boot.kotlin.syntax.KotlinSyntax.ArrayValue;
 import org.springframework.ide.vscode.boot.kotlin.syntax.KotlinSyntax.BooleanValue;
+import org.springframework.ide.vscode.boot.kotlin.syntax.KotlinSyntax.CharValue;
 import org.springframework.ide.vscode.boot.kotlin.syntax.KotlinSyntax.ClassDeclaration;
 import org.springframework.ide.vscode.boot.kotlin.syntax.KotlinSyntax.ClassKind;
 import org.springframework.ide.vscode.boot.kotlin.syntax.KotlinSyntax.ClassValue;
@@ -166,6 +167,7 @@ public class KotlinSyntaxApiReader implements KotlinSyntaxReader {
 		static final int CLASS_LITERAL_EXPRESSION = NODES.getCLASS_LITERAL_EXPRESSION().getIndex();
 		static final int COLLECTION_LITERAL_EXPRESSION = NODES.getCOLLECTION_LITERAL_EXPRESSION().getIndex();
 		static final int CALL_EXPRESSION = NODES.getCALL_EXPRESSION().getIndex();
+		static final int PREFIX_EXPRESSION = NODES.getPREFIX_EXPRESSION().getIndex();
 
 		static final int IDENTIFIER = TOKENS.getIDENTIFIER().getIndex();
 		static final int INTERFACE_KEYWORD = TOKENS.getINTERFACE_KEYWORD().getIndex();
@@ -179,6 +181,7 @@ public class KotlinSyntaxApiReader implements KotlinSyntaxReader {
 		static final int EQ = TOKENS.getEQ().getIndex();
 		static final int MUL = TOKENS.getMUL().getIndex();
 		static final int PLUS = TOKENS.getPLUS().getIndex();
+		static final int MINUS = TOKENS.getMINUS().getIndex();
 		static final int LPAR = TOKENS.getLPAR().getIndex();
 		static final int RPAR = TOKENS.getRPAR().getIndex();
 		static final int LBRACKET = TOKENS.getLBRACKET().getIndex();
@@ -453,8 +456,58 @@ public class KotlinSyntaxApiReader implements KotlinSyntaxReader {
 				}
 			}
 
+			SyntaxNode expression = afterToken(function, Types.EQ);
+
 			return new Function(KotlinValueSyntax.unquote(textOf(name)), range(function), range(name), readAnnotations(firstChild(function, Types.MODIFIER_LIST)), parameters,
-					returnType);
+					returnType, expression != null, expression != null ? readCreatedType(expression) : null);
+		}
+
+		/**
+		 * What a call creates if it is the call of a constructor: {@code Foo(...)}, {@code a.b.Foo(...)}
+		 * or {@code Foo<Bar>(...)}. Whether the name is the one of a class is not known here.
+		 *
+		 * @return null if the expression is no such call
+		 */
+		private TypeRef readCreatedType(SyntaxNode expression) {
+			int type = type(expression);
+
+			if (type == Types.PARENTHESIZED) {
+				SyntaxNode inner = firstExpression(expression);
+				return inner != null ? readCreatedType(inner) : null;
+			}
+
+			String qualifier = null;
+			SyntaxNode call = expression;
+			if (type == Types.DOT_QUALIFIED_EXPRESSION) {
+				List<SyntaxNode> parts = children(expression);
+				if (parts.size() != 3 || !KotlinValueSyntax.DOTTED_NAME.matcher(textOf(parts.get(0))).matches()) {
+					return null;
+				}
+				qualifier = textOf(parts.get(0));
+				call = parts.get(2);
+			}
+
+			if (type(call) != Types.CALL_EXPRESSION) {
+				return null;
+			}
+			SyntaxNode callee = firstExpression(call);
+			if (callee == null || type(callee) != Types.REFERENCE_EXPRESSION) {
+				return null;
+			}
+
+			List<TypeRef> arguments = new ArrayList<>();
+			SyntaxNode argumentList = firstChild(call, Types.TYPE_ARGUMENT_LIST);
+			if (argumentList != null) {
+				for (SyntaxNode projection : children(argumentList)) {
+					if (type(projection) == Types.TYPE_PROJECTION) {
+						SyntaxNode argument = firstChild(projection, Types.TYPE_REFERENCE);
+						arguments.add(argument != null ? readType(argument) : new TypeRef("*", false, List.of(), range(projection)));
+					}
+				}
+			}
+
+			String name = KotlinValueSyntax.unquote(textOf(callee));
+			return new TypeRef(qualifier != null ? qualifier + "." + name : name, false, arguments, range(callee));
 		}
 
 		// ---- annotations and values
@@ -537,8 +590,23 @@ public class KotlinSyntaxApiReader implements KotlinSyntaxReader {
 					return concatenation;
 				}
 			}
-			else if (type == Types.INTEGER_CONSTANT || type == Types.FLOAT_CONSTANT || type == Types.CHARACTER_CONSTANT || type == Types.BOOLEAN_CONSTANT
-					|| type == Types.NULL) {
+			else if (type == Types.PREFIX_EXPRESSION) {
+				Value signed = readSignedNumber(expression);
+				if (signed != null) {
+					return signed;
+				}
+			}
+			else if (type == Types.CHARACTER_CONSTANT) {
+				String constant = textOf(expression);
+				if (constant.length() > 2 && constant.startsWith("'") && constant.endsWith("'")) {
+					String character = KotlinValueSyntax.unescape(constant.substring(1, constant.length() - 1));
+					if (character.length() == 1) {
+						return new CharValue(character.charAt(0));
+					}
+				}
+				return new UnsupportedValue(constant);
+			}
+			else if (type == Types.INTEGER_CONSTANT || type == Types.FLOAT_CONSTANT || type == Types.BOOLEAN_CONSTANT || type == Types.NULL) {
 				String constant = textOf(expression);
 				if ("true".equals(constant) || "false".equals(constant)) {
 					return new BooleanValue(Boolean.parseBoolean(constant));
@@ -575,6 +643,27 @@ public class KotlinSyntaxApiReader implements KotlinSyntaxReader {
 
 			String source = textOf(expression);
 			return KotlinValueSyntax.DOTTED_NAME.matcher(source).matches() ? new ReferenceValue(source) : new UnsupportedValue(source);
+		}
+
+		/** @return a number with a minus or a plus in front of it, null if this is something else */
+		private Value readSignedNumber(SyntaxNode prefix) {
+			List<SyntaxNode> parts = children(prefix);
+			if (parts.size() != 2 || type(parts.get(0)) != Types.OPERATION_REFERENCE) {
+				return null;
+			}
+
+			boolean minus = firstChild(parts.get(0), Types.MINUS) != null;
+			if (!minus && firstChild(parts.get(0), Types.PLUS) == null) {
+				return null;
+			}
+
+			if (readValue(parts.get(1)) instanceof NumberValue number) {
+				if (!minus) {
+					return number;
+				}
+				return number.token().startsWith("-") ? new NumberValue(number.token().substring(1)) : new NumberValue("-" + number.token());
+			}
+			return null;
 		}
 
 		/** @return null if this is no concatenation with a plus */

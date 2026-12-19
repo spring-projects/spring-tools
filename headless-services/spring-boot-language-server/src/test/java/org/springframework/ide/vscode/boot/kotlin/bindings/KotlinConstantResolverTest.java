@@ -80,7 +80,7 @@ public class KotlinConstantResolverTest {
 				class Bool
 				""");
 
-		assertThat(valueOfAnnotationOn("a.Concatenated")).isNull(); // chars are not understood
+		assertThat(valueOfAnnotationOn("a.Concatenated")).isEqualTo("xyz"); // a character is added to a string as in Kotlin
 		assertThat(valueOfAnnotationOn("a.Int")).isEqualTo(1);
 		assertThat(valueOfAnnotationOn("a.Long")).isEqualTo(10000000000L);
 		assertThat(valueOfAnnotationOn("a.Bool")).isEqualTo(true);

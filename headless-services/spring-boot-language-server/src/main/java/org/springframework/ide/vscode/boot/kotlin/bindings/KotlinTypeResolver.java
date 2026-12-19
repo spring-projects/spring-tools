@@ -183,6 +183,32 @@ public class KotlinTypeResolver {
 	}
 
 	/**
+	 * Resolves the type a function returns. A function that is set to an expression and has no
+	 * declared return type returns what the expression is: nothing is inferred here, except for an
+	 * expression that just creates an object ({@code fun f() = Foo()}), which is how {@code @Bean}
+	 * functions are often written. For any other expression the type is not known, it is
+	 * {@code java.lang.Object} then: something is returned, so it is not {@code void}.
+	 */
+	public ResolvedType resolveReturnType(KotlinSyntax.Function function, KotlinSyntax.File file, KotlinSourceClass scope) {
+		if (function.returnType() != null || !function.expressionBody()) {
+			return resolveReturnType(function.returnType(), file, scope);
+		}
+
+		TypeRef created = function.createdType();
+		if (created != null) {
+			// what is called is a constructor if there is a class of that name, a function otherwise
+			String name = resolveName(created.name(), file, scope);
+			if (name != null && !KotlinBuiltins.isBuiltin(name)) {
+				ResolvedType type = resolveType(created, file, scope, scope, false);
+				if (!(type instanceof UnresolvedType)) {
+					return type;
+				}
+			}
+		}
+		return classOrUnresolved("java.lang.Object");
+	}
+
+	/**
 	 * @param typeParameterOwner the class whose type parameters can be used in the type, null if there is none
 	 */
 	private ResolvedType resolveType(TypeRef reference, KotlinSyntax.File file, KotlinSourceClass scope, KotlinSourceClass typeParameterOwner,

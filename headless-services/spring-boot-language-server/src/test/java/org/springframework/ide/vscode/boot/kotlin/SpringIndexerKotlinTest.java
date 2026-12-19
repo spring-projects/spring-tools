@@ -10,6 +10,9 @@
  *******************************************************************************/
 package org.springframework.ide.vscode.boot.kotlin;
 
+import org.springframework.ide.vscode.commons.protocol.spring.DocumentElement;
+import org.eclipse.lsp4j.DocumentSymbol;
+import java.util.Arrays;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -308,6 +311,111 @@ public class SpringIndexerKotlinTest {
 		setKotlinSupport(true);
 
 		assertFalse(kotlinTypes().isEmpty());
+	}
+
+	private SpringIndexerKotlin kotlinIndexer() {
+		return Arrays.stream(indexer.getAdditionalIndexers()).filter(SpringIndexerKotlin.class::isInstance).map(SpringIndexerKotlin.class::cast)
+				.findFirst().orElseThrow();
+	}
+
+	private Path kotlinFile(String name) {
+		return kotlinDirectory.toPath().resolve("src/main/kotlin/example/application/" + name);
+	}
+
+	private static final String PLAIN_BASE = """
+			package example.application
+
+			const val PLAIN_PATH = "/plain"
+
+			open class PlainBase
+			""";
+
+	private static final String PLAIN_SUB = """
+			package example.application
+
+			import org.springframework.stereotype.Service
+
+			@Service
+			class PlainSub : PlainBase()
+			""";
+
+	@Test
+	void aDeletedFileWithoutElementsInTheIndexIsForgotten() throws Exception {
+		Path file = kotlinFile("PlainConstants.kt");
+		String docUri = file.toUri().toString();
+
+		try {
+			// constants only: nothing of this file goes into the index, the Kotlin indexer is the only one who knows it
+			Files.writeString(file, """
+					package example.application
+
+					const val PLAIN_PATH = "/plain"
+					""");
+			indexer.createDocument(docUri).get(10, TimeUnit.SECONDS);
+
+			assertTrue(springIndex.getProject(kotlinProject.getElementName()).getChildren().stream()
+					.noneMatch(child -> child instanceof DocumentElement document && document.getDocURI().equals(docUri)), "no document in the index");
+			assertEquals(List.of(docUri), List.copyOf(kotlinIndexer().getTrackedDocuments(kotlinProject, new String[] { docUri })));
+			assertTrue(kotlinIndexer().getTrackedDocuments(kotlinProject, new String[] { file.getParent().toUri().toString() }).contains(docUri),
+					"a deleted folder");
+
+			Files.delete(file);
+			indexer.deleteDocument(docUri).get(10, TimeUnit.SECONDS);
+
+			assertTrue(kotlinIndexer().getTrackedDocuments(kotlinProject, new String[] { docUri }).isEmpty(), "the constants of the deleted file are gone");
+		}
+		finally {
+			Files.deleteIfExists(file);
+			indexer.deleteDocument(docUri).get(10, TimeUnit.SECONDS);
+		}
+	}
+
+	@Test
+	void theOutlineOfUnsavedContentDoesNotChangeWhatTheProjectDeclares() throws Exception {
+		Path base = kotlinFile("PlainBase.kt");
+		Path sub = kotlinFile("PlainSub.kt");
+		String baseUri = base.toUri().toString();
+		String subUri = sub.toUri().toString();
+
+		try {
+			Files.writeString(base, PLAIN_BASE);
+			indexer.createDocument(baseUri).get(10, TimeUnit.SECONDS);
+
+			// the class is replaced in the editor, which is never saved
+			List<DocumentSymbol> outline = kotlinIndexer().computeDocumentSymbols(kotlinProject, baseUri, """
+					package example.application
+
+					import org.springframework.stereotype.Service
+
+					@Service
+					class OnlyInTheEditor
+					""");
+			assertFalse(outline.isEmpty(), "the outline is the one of the content of the editor");
+			assertTrue(kotlinTypes().stream().noneMatch(node -> node.getType().equals("example.application.OnlyInTheEditor")));
+
+			Files.writeString(sub, PLAIN_SUB);
+			indexer.createDocument(subUri).get(10, TimeUnit.SECONDS);
+			assertTrue(kotlinType("example.application.PlainSub").getSupertypes().contains("example.application.PlainBase"),
+					"the class of the saved file is still there");
+		}
+		finally {
+			Files.deleteIfExists(base);
+			Files.deleteIfExists(sub);
+			indexer.deleteDocuments(new String[] { baseUri, subUri }).get(10, TimeUnit.SECONDS);
+		}
+	}
+
+	@Test
+	void aChangedFileDoesNotIndexAProjectThatWasNotInitialized() throws Exception {
+		// as for a project that is no Spring project, which is never initialized
+		kotlinIndexer().removeProject(kotlinProject);
+		springIndex.removeProject(kotlinProject.getElementName());
+		assertTrue(kotlinTypes().isEmpty());
+
+		Path file = kotlinFile("ClassWithMethods.kt");
+		indexer.updateDocument(file.toUri().toString(), Files.readString(file), "test").get(10, TimeUnit.SECONDS);
+
+		assertTrue(kotlinTypes().isEmpty());
 	}
 
 }

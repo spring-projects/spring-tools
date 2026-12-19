@@ -10,6 +10,7 @@
  *******************************************************************************/
 package org.springframework.ide.vscode.boot.kotlin.jdt;
 
+import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.Arrays;
@@ -191,6 +192,142 @@ public class KotlinJdtBridgeTest {
 
 		// Unit is void
 		assertThat(type(cu, "Controller").getMethods()[0].resolveBinding().getReturnType().getQualifiedName()).isEqualTo("void");
+	}
+
+	private static Annotation annotation(CompilationUnit cu, String typeName) {
+		return (Annotation) type(cu, typeName).modifiers().get(0);
+	}
+
+	private static Object value(Annotation annotation, String name) {
+		return Arrays.stream(annotation.resolveAnnotationBinding().getDeclaredMemberValuePairs())
+				.filter(pair -> pair.getName().equals(name)).findFirst().orElseThrow().getValue();
+	}
+
+	@Test
+	void severalValuesByPositionAreTheValuesOfTheValueAttribute() {
+		CompilationUnit cu = build("""
+				package example.bridge
+
+				import org.springframework.web.bind.annotation.RequestMapping
+				import org.springframework.web.bind.annotation.RequestMethod
+
+				@RequestMapping("/hello1", "/hello2")
+				class Two
+
+				@RequestMapping("/hello1", "/hello2", method = [RequestMethod.GET])
+				class WithMethod
+				""");
+
+		Annotation two = annotation(cu, "Two");
+		assertThat((Object[]) value(two, "value")).containsExactly("/hello1", "/hello2");
+		assertThat(two.resolveAnnotationBinding().getDeclaredMemberValuePairs()).hasSize(1);
+		assertThat(ASTUtils.getExpressionValueAsArray(ASTUtils.getAttribute(two, "value").get(), dependency -> {})).containsExactly("/hello1", "/hello2");
+
+		Annotation withMethod = annotation(cu, "WithMethod");
+		assertThat((Object[]) value(withMethod, "value")).containsExactly("/hello1", "/hello2");
+		assertThat(ASTUtils.getExpressionValueAsArray(ASTUtils.getAttribute(withMethod, "value").get(), dependency -> {})).containsExactly("/hello1", "/hello2");
+		assertThat(ASTUtils.getExpressionValueAsArray(ASTUtils.getAttribute(withMethod, "method").get(), dependency -> {})).containsExactly("GET");
+	}
+
+	@Test
+	void negativeAndHexadecimalNumbersAndCharactersAreValues() {
+		CompilationUnit cu = build("""
+				package example.bridge
+
+				import org.springframework.core.annotation.Order
+
+				@Order(-1) class Negative
+				@Order(0xFF) class Hex
+				@Order(0x0D) class HexThatEndsLikeADouble
+				@Order(-0x10) class NegativeHex
+				@Order(0b101) class Binary
+				@Order(0xFFFFFFFF) class TooBigForAnInt
+				@Order(1_000) class Underscores
+				@Order(10L) class MarkedAsLong
+				@Order(1.5f) class AFloat
+				@Order(2.5) class ADouble
+				@Order('x') class Letter
+				@Order(value = -2) class Named
+				""");
+
+		Map<String, Object> expected = new java.util.LinkedHashMap<>();
+		expected.put("Negative", -1);
+		expected.put("Hex", 255);
+		expected.put("HexThatEndsLikeADouble", 13);
+		expected.put("NegativeHex", -16);
+		expected.put("Binary", 5);
+		expected.put("TooBigForAnInt", 4294967295L);
+		expected.put("Underscores", 1000);
+		expected.put("MarkedAsLong", 10L);
+		expected.put("Letter", 'x');
+		expected.put("Named", -2);
+
+		expected.forEach((typeName, number) -> {
+			Annotation annotation = annotation(cu, typeName);
+			assertThat(value(annotation, "value")).as("binding of %s", typeName).isEqualTo(number);
+			assertThat(ASTUtils.getAttribute(annotation, "value").get().resolveConstantExpressionValue()).as("expression of %s", typeName).isEqualTo(number);
+		});
+
+		assertThat(ASTUtils.getAttribute(annotation(cu, "AFloat"), "value").get().resolveConstantExpressionValue()).isEqualTo(1.5f);
+		assertThat(ASTUtils.getAttribute(annotation(cu, "ADouble"), "value").get().resolveConstantExpressionValue()).isEqualTo(2.5d);
+	}
+
+	@Test
+	void aFunctionThatIsSetToAConstructorCallReturnsWhatItCreates() {
+		CompilationUnit cu = build("""
+				package example.bridge
+
+				import org.springframework.web.client.RestTemplate
+
+				class Greeter
+				class Holder<T>
+
+				class Config {
+					fun fromSource() = Greeter()
+					fun fromClasspath() = RestTemplate()
+					fun qualified() = org.springframework.web.client.RestTemplate()
+					fun generic() = Holder<String>()
+					fun aFunctionCall() = listOf(1)
+					fun chained() = StringBuilder().toString()
+					fun block() {}
+					fun declared(): Any = Greeter()
+				}
+				""");
+
+		Map<String, String> returnTypes = new java.util.LinkedHashMap<>();
+		for (MethodDeclaration method : type(cu, "Config").getMethods()) {
+			returnTypes.put(method.getName().getIdentifier(), method.resolveBinding().getReturnType().getQualifiedName());
+		}
+
+		assertThat(returnTypes).containsExactly(
+				Map.entry("fromSource", "example.bridge.Greeter"),
+				Map.entry("fromClasspath", "org.springframework.web.client.RestTemplate"),
+				Map.entry("qualified", "org.springframework.web.client.RestTemplate"),
+				Map.entry("generic", "example.bridge.Holder<java.lang.String>"),
+				Map.entry("aFunctionCall", "java.lang.Object"), // not inferred, but not void either
+				Map.entry("chained", "java.lang.Object"),
+				Map.entry("block", "void"),
+				Map.entry("declared", "java.lang.Object"));
+	}
+
+	@Test
+	void anArrayOfATypeParameterIsAnArrayOfObjects() {
+		CompilationUnit cu = build("""
+				package example.bridge
+
+				class Holder<T> {
+					fun all(items: Array<T>, nested: Array<Array<T>>) {}
+				}
+				""");
+
+		ITypeBinding[] parameters = type(cu, "Holder").getMethods()[0].resolveBinding().getParameterTypes();
+
+		assertThat(parameters[0].getBinaryName()).isEqualTo("[Ljava.lang.Object;");
+		assertThat(parameters[1].getBinaryName()).isEqualTo("[[Ljava.lang.Object;");
+		assertThat(parameters[0].isArray()).isTrue();
+		assertThat(parameters[0].isNested()).isFalse();
+		assertThat(parameters[0].isTopLevel()).isFalse();
+		assertThat(parameters[0].getPackage()).isNull();
 	}
 
 }

@@ -50,7 +50,8 @@ public class KotlinNodeBindings {
 	 * @param name the name of the method, the simple name of the class for a constructor
 	 * @param returnType the declared return type, null if there is none (and for constructors)
 	 */
-	private record MethodSource(KotlinSourceClass declaringClass, String name, List<KotlinSyntax.Parameter> parameters, KotlinSyntax.TypeRef returnType,
+	/** @param function null for a constructor */
+	private record MethodSource(KotlinSourceClass declaringClass, String name, List<KotlinSyntax.Parameter> parameters, KotlinSyntax.Function function,
 			boolean constructor) {
 	}
 
@@ -73,7 +74,7 @@ public class KotlinNodeBindings {
 	}
 
 	public synchronized void registerMethod(MethodDeclaration node, KotlinSourceClass declaringClass, KotlinSyntax.Function function) {
-		methods.put(node, new MethodSource(declaringClass, function.name(), function.parameters(), function.returnType(), false));
+		methods.put(node, new MethodSource(declaringClass, function.name(), function.parameters(), function, false));
 	}
 
 	public synchronized void registerConstructor(MethodDeclaration node, KotlinSourceClass declaringClass, KotlinSyntax.Constructor constructor) {
@@ -176,8 +177,11 @@ public class KotlinNodeBindings {
 			parameterTypes.add(resolver.resolveTypeReference(parameter.type(), file, source.declaringClass()));
 		}
 
-		return new KotlinMethod(source.name(), resolver.sourceType(source.declaringClass()), parameterTypes,
-				resolver.resolveReturnType(source.returnType(), file, source.declaringClass()), source.constructor());
+		ResolvedType returnType = source.function() != null
+				? resolver.resolveReturnType(source.function(), file, source.declaringClass())
+				: resolver.resolveReturnType((KotlinSyntax.TypeRef) null, file, source.declaringClass());
+
+		return new KotlinMethod(source.name(), resolver.sourceType(source.declaringClass()), parameterTypes, returnType, source.constructor());
 	}
 
 }

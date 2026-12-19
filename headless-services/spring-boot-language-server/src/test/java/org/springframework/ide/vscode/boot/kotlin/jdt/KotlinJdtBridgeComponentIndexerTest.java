@@ -52,7 +52,8 @@ import org.springframework.ide.vscode.project.harness.ProjectsHarness;
  * Known gaps, which come from the AST that is built, not from the bridge: injection points (the
  * primary constructor and properties are not built), the event type of {@code @EventListener}
  * methods (parameters are not built), and inferred return types of {@code @Bean} functions (the
- * Kotlin type resolution does not infer types).
+ * Kotlin type resolution does not infer types, except for a function that is set to a constructor
+ * call).
  *
  * @author Martin Lippert
  */
@@ -142,7 +143,7 @@ public class KotlinJdtBridgeComponentIndexerTest {
 		assertThat(lines).containsExactly(
 				"Bean appConfig : example.probe.AppConfig configuration",
 				"  Bean greeter : example.probe.Greeter",
-				"  Bean inferred : void", // known gap: inferred return type
+				"  Bean inferred : example.probe.Greeter", // what the constructor call creates
 				"  EventListener org.springframework.boot.context.event.ApplicationReadyEvent in example.probe.AppConfig",
 				"Bean listener : example.probe.Listener",
 				"  EventListener org.springframework.boot.context.event.ApplicationReadyEvent in example.probe.Listener",

@@ -700,6 +700,18 @@ public class SpringSymbolIndex implements InitializingBean, SpringIndex {
 				List<CompletableFuture<Void>> futures = new ArrayList<>();
 				Set<String> affectedProjects = new LinkedHashSet<>();
 				Map<IJavaProject, Set<String>> projectMapping = getDocsPerProjectFromPaths(deletedPathURIs);
+
+				// the documents the indexers keep something about though they have no elements in the index
+				for (IJavaProject project : projectFinder().all()) {
+					if (project.getElementName() != null) {
+						for (SpringIndexer indexer : this.indexers) {
+							Collection<String> tracked = indexer.getTrackedDocuments(project, deletedPathURIs);
+							if (!tracked.isEmpty()) {
+								projectMapping.computeIfAbsent(project, p -> new HashSet<>()).addAll(tracked);
+							}
+						}
+					}
+				}
 				
 				for (IJavaProject project : projectMapping.keySet()) {
 					Set<String> docURIs = projectMapping.get(project);

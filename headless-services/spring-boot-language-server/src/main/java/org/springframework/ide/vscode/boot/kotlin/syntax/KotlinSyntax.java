@@ -10,6 +10,7 @@
  *******************************************************************************/
 package org.springframework.ide.vscode.boot.kotlin.syntax;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -44,15 +45,19 @@ public final class KotlinSyntax {
 	}
 
 	/** the value of an annotation argument */
-	public sealed interface Value permits StringValue, NumberValue, BooleanValue, ClassValue, ArrayValue, ReferenceValue, ConcatValue, UnsupportedValue {
+	public sealed interface Value permits StringValue, NumberValue, BooleanValue, CharValue, ClassValue, ArrayValue, ReferenceValue, ConcatValue, UnsupportedValue {
 	}
 
 	/** a string literal without templates */
 	public record StringValue(String value) implements Value {
 	}
 
-	/** a number literal, with the token as written */
+	/** a number literal, with the token as written, and a minus in front of it if it is negative: {@code -1} */
 	public record NumberValue(String token) implements Value {
+	}
+
+	/** a character literal, like {@code 'a'} */
+	public record CharValue(char value) implements Value {
 	}
 
 	public record BooleanValue(boolean value) implements Value {
@@ -118,9 +123,55 @@ public final class KotlinSyntax {
 	 *
 	 * @param typeName the annotation type as written
 	 * @param useSiteTarget the use-site target ({@code field}, {@code get}, ...), null if there is none
+	 * @param arguments the arguments as they are written, see {@link #attributes()} for what they set
 	 * @param range the whole annotation, including the '@'
 	 */
 	public record AnnotationUse(String typeName, String useSiteTarget, List<Argument> arguments, Range range, Range typeNameRange) {
+
+		/**
+		 * The arguments as the attributes of the annotation they set. Several values that are passed
+		 * by position are the values of the {@code vararg} parameter of the annotation, which is its
+		 * {@code value}: {@code @GetMapping("/a", "/b")} is {@code @GetMapping(value = ["/a", "/b"])}.
+		 * They become one argument, with an array that has all of them (and the values of an array
+		 * that is spread among them).
+		 *
+		 * @return the arguments that have a name as they are, and one argument without a name at most
+		 */
+		public List<Argument> attributes() {
+			List<Argument> positional = arguments.stream().filter(argument -> argument.name() == null).toList();
+			if (positional.size() < 2) {
+				return arguments;
+			}
+
+			List<Value> values = new ArrayList<>();
+			List<Range> ranges = new ArrayList<>();
+			for (Argument argument : positional) {
+				if (argument.value() instanceof ArrayValue array) {
+					for (int i = 0; i < array.values().size(); i++) {
+						values.add(array.values().get(i));
+						ranges.add(array.rangeOf(i) != null ? array.rangeOf(i) : argument.valueRange());
+					}
+				}
+				else {
+					values.add(argument.value());
+					ranges.add(argument.valueRange());
+				}
+			}
+
+			int start = positional.get(0).range().start();
+			Range range = new Range(start, positional.get(positional.size() - 1).range().end() - start);
+
+			List<Argument> merged = new ArrayList<>();
+			for (Argument argument : arguments) {
+				if (argument == positional.get(0)) {
+					merged.add(new Argument(null, new ArrayValue(values, ranges), range, range));
+				}
+				else if (argument.name() != null) {
+					merged.add(argument);
+				}
+			}
+			return merged;
+		}
 	}
 
 	/**
@@ -165,9 +216,19 @@ public final class KotlinSyntax {
 
 	/**
 	 * @param returnType null if the function has no explicit return type
+	 * @param expressionBody whether the function is set to an expression ({@code fun f() = ...}), so
+	 *        that it returns what the expression is if it has no explicit return type
+	 * @param createdType the class the expression of the function creates, if that is all the expression
+	 *        does ({@code fun f() = Foo(...)}): the name of what is called, as a type, which can be a
+	 *        function as well. Null if the function is not set to such an expression.
 	 */
 	public record Function(String name, Range range, Range nameRange, List<AnnotationUse> annotations, List<Parameter> parameters,
-			TypeRef returnType) {
+			TypeRef returnType, boolean expressionBody, TypeRef createdType) {
+
+		/** a function with a body in braces */
+		public Function(String name, Range range, Range nameRange, List<AnnotationUse> annotations, List<Parameter> parameters, TypeRef returnType) {
+			this(name, range, nameRange, annotations, parameters, returnType, false, null);
+		}
 	}
 
 	public enum ClassKind {

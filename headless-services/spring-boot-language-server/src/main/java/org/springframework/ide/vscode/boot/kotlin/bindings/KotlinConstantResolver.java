@@ -12,6 +12,7 @@ package org.springframework.ide.vscode.boot.kotlin.bindings;
 
 import org.springframework.ide.vscode.boot.kotlin.syntax.KotlinSyntax;
 import org.springframework.ide.vscode.boot.kotlin.syntax.KotlinSyntax.BooleanValue;
+import org.springframework.ide.vscode.boot.kotlin.syntax.KotlinSyntax.CharValue;
 import org.springframework.ide.vscode.boot.kotlin.syntax.KotlinSyntax.ClassKind;
 import org.springframework.ide.vscode.boot.kotlin.syntax.KotlinSyntax.ConcatValue;
 import org.springframework.ide.vscode.boot.kotlin.syntax.KotlinSyntax.Constant;
@@ -72,6 +73,9 @@ public class KotlinConstantResolver {
 		else if (value instanceof NumberValue number) {
 			return parseNumber(number.token());
 		}
+		else if (value instanceof CharValue character) {
+			return character.value();
+		}
 		else if (value instanceof ConcatValue concat) {
 			return concatenate(concat, file, scope, depth);
 		}
@@ -101,24 +105,58 @@ public class KotlinConstantResolver {
 	private static Object parseNumber(String token) {
 		String text = token.replace("_", "");
 		try {
-			if (text.endsWith("L") || text.endsWith("l")) {
-				return Long.decode(text.substring(0, text.length() - 1));
-			}
-			if (text.startsWith("0x") || text.startsWith("0X") || text.startsWith("0b") || text.startsWith("0B")) {
-				return text.startsWith("0b") || text.startsWith("0B") ? Integer.parseInt(text.substring(2), 2) : Integer.decode(text);
+			Object whole = parseWholeNumber(text);
+			if (whole != null) {
+				return whole;
 			}
 			if (text.endsWith("f") || text.endsWith("F")) {
 				return Double.parseDouble(text.substring(0, text.length() - 1));
 			}
-			if (text.contains(".") || text.contains("e") || text.contains("E")) {
-				return Double.parseDouble(text);
-			}
-			long number = Long.parseLong(text);
-			return number >= Integer.MIN_VALUE && number <= Integer.MAX_VALUE ? (Object) (int) number : (Object) number;
+			return Double.parseDouble(text);
 		}
 		catch (NumberFormatException e) {
 			return null;
 		}
+	}
+
+	/**
+	 * A number without a fraction, as Kotlin writes it: decimal, hexadecimal ({@code 0xFF}) or binary
+	 * ({@code 0b101}), with a minus in front of it or not, and with an {@code L} behind it or not. A
+	 * hexadecimal number can end with what marks a float or a double elsewhere ({@code 0xFF},
+	 * {@code 0x0D}), so this is what is to be asked first.
+	 *
+	 * @param text the number, without underscores
+	 * @return an Integer, or a Long if the number is marked as one or is too big for an Integer. Null
+	 *         if this is a number with a fraction, or one with an exponent.
+	 * @throws NumberFormatException if this is no number
+	 */
+	public static Object parseWholeNumber(String text) {
+		boolean negative = text.startsWith("-");
+		String digits = negative || text.startsWith("+") ? text.substring(1) : text;
+
+		boolean marked = digits.endsWith("L") || digits.endsWith("l");
+		if (marked) {
+			digits = digits.substring(0, digits.length() - 1);
+		}
+
+		int radix = 10;
+		if (digits.startsWith("0x") || digits.startsWith("0X")) {
+			radix = 16;
+			digits = digits.substring(2);
+		}
+		else if (digits.startsWith("0b") || digits.startsWith("0B")) {
+			radix = 2;
+			digits = digits.substring(2);
+		}
+		else if (!digits.chars().allMatch(Character::isDigit)) {
+			if (marked) {
+				throw new NumberFormatException(text);
+			}
+			return null;
+		}
+
+		long number = Long.parseLong((negative ? "-" : "") + digits, radix);
+		return !marked && number >= Integer.MIN_VALUE && number <= Integer.MAX_VALUE ? (Object) (int) number : (Object) number;
 	}
 
 	private Object lookup(String name, KotlinSyntax.File file, KotlinSourceClass scope, int depth) {

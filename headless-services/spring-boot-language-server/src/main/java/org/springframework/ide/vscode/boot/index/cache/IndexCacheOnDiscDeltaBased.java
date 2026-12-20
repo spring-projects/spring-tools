@@ -38,6 +38,7 @@ import java.util.stream.Collectors;
 
 import org.apache.commons.codec.digest.DigestUtils;
 import org.apache.commons.lang3.tuple.Pair;
+import org.eclipse.lsp4j.Location;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ide.vscode.boot.java.beans.CachedIndexElement;
@@ -417,6 +418,8 @@ public class IndexCacheOnDiscDeltaBased implements IndexCache {
 		File cacheStore = new File(cacheDirectory, cacheKey.toString() + ".json");
 		if (cacheStore.exists()) {
 
+			ReadContext previousContext = ReadContext.begin();
+
 			// the index elements straight from the stream, not via a JSON tree each
 			try (JsonReader reader = new RegisteredSubtypesJsonReader(new BufferedReader(new FileReader(cacheStore)))) {
 				reader.setStrictness(Strictness.LENIENT);
@@ -429,6 +432,9 @@ public class IndexCacheOnDiscDeltaBased implements IndexCache {
 			}
 			catch (Exception e) {
 				log.error("error reading cached symbols", e);
+			}
+			finally {
+				ReadContext.end(previousContext);
 			}
 		}
 		return Pair.of(store, deltaCounter);
@@ -633,7 +639,83 @@ public class IndexCacheOnDiscDeltaBased implements IndexCache {
 				.registerTypeAdapterFactory(IndexGsonTypeFactories.springIndexElements())
 				.registerTypeAdapterFactory(IndexGsonTypeFactories.pathPrefixPredicates())
 				.registerTypeAdapterFactory(IndexGsonTypeFactories.canonicalNameSets())
+				.registerTypeAdapterFactory(new LocationTypeAdapterFactory())
 				.create();
+	}
+
+	/**
+	 * The state of reading one cache file, for the type adapters of the elements in it. In a thread local, because
+	 * some adapters don't read the values they contain from the reader of the file, but from a JSON tree - like the
+	 * one of lsp4j for the locations of workspace symbols.
+	 */
+	private static final class ReadContext {
+
+		private static final ThreadLocal<ReadContext> CURRENT = new ThreadLocal<>();
+
+		// the URI of a document is in every location in it: one instance of each, the way the indexer creates them
+		private final Map<String, String> uris = new HashMap<>();
+
+		/**
+		 * Begins a new context for the current thread, returns the one before it
+		 */
+		static ReadContext begin() {
+			ReadContext previous = CURRENT.get();
+			CURRENT.set(new ReadContext());
+			return previous;
+		}
+
+		static void end(ReadContext previous) {
+			if (previous != null) {
+				CURRENT.set(previous);
+			}
+			else {
+				CURRENT.remove();
+			}
+		}
+
+		static ReadContext current() {
+			return CURRENT.get();
+		}
+
+		String canonicalUri(String uri) {
+			String canonical = uris.putIfAbsent(uri, uri);
+			return canonical != null ? canonical : uri;
+		}
+	}
+
+	/**
+	 * Reads and writes the locations like the reflective type adapter, but with one instance of each URI per cache file
+	 * read, instead of one per location. (Gson prefers this adapter of the declared type over the reflective one of the
+	 * runtime type: fields of subclasses of {@link Location} would not be written - there are none.)
+	 */
+	private static class LocationTypeAdapterFactory implements TypeAdapterFactory {
+
+		@SuppressWarnings("unchecked")
+		@Override
+		public <A> TypeAdapter<A> create(Gson gson, TypeToken<A> type) {
+			if (type.getRawType() != Location.class) {
+				return null;
+			}
+
+			TypeAdapter<Location> delegate = gson.getDelegateAdapter(this, TypeToken.get(Location.class));
+			return (TypeAdapter<A>) new TypeAdapter<Location>() {
+
+				@Override
+				public void write(JsonWriter out, Location location) throws IOException {
+					delegate.write(out, location);
+				}
+
+				@Override
+				public Location read(JsonReader in) throws IOException {
+					Location location = delegate.read(in);
+					ReadContext context = ReadContext.current();
+					if (location != null && location.getUri() != null && context != null) {
+						location.setUri(context.canonicalUri(location.getUri()));
+					}
+					return location;
+				}
+			};
+		}
 	}
 
 	private static class DeltaStorageTypeAdapterFactory implements TypeAdapterFactory {

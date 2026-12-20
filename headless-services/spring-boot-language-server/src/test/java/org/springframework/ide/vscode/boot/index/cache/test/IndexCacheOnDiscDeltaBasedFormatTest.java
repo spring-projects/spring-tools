@@ -14,7 +14,9 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
@@ -194,6 +196,41 @@ public class IndexCacheOnDiscDeltaBasedFormatTest {
 		// everything read, all deltas applied - and written again exactly as before
 		cache.compactNow(INDEX_KEY, CachedIndexElement.class);
 		assertEquals(expected("index-snapshot.json"), cacheFileContent(INDEX_KEY));
+	}
+
+	@Test
+	void testReadsOneInstanceOfTheUriOfEachDocument() throws Exception {
+		Files.writeString(cacheFile(INDEX_KEY), expected("index-deltas.json"));
+		List<CachedIndexElement> elements = cache.retrieveAll(INDEX_KEY, CachedIndexElement.class);
+
+		DocumentElement serviceDocument = (DocumentElement) elements.get(0).getIndexElement();
+		Bean service = (Bean) serviceDocument.getChildren().get(0);
+		String serviceUri = service.getLocation().getUri();
+		assertEquals(DOC_B, serviceUri);
+		assertSame(serviceUri, service.getAnnotations()[0].getLocation().getUri());
+		assertSame(serviceUri, service.getAnnotations()[0].getAttributes().get("value")[0].getLocation().getUri());
+		// read via a JSON tree by the type adapter of lsp4j
+		assertSame(serviceUri, workspaceSymbol((SimpleSymbolElement) serviceDocument.getChildren().get(1)).getLocation().getLeft().getUri());
+
+		Bean controller = (Bean) elements.get(1).getIndexElement().getChildren().get(0);
+		String controllerUri = controller.getLocation().getUri();
+		assertEquals(DOC_A, controllerUri);
+		assertSame(controllerUri, controller.getAnnotations()[0].getLocation().getUri());
+		assertSame(controllerUri, controller.getAnnotations()[0].getAttributes().get("value")[0].getLocation().getUri());
+		assertSame(controllerUri, controller.getInjectionPoints()[0].getLocation().getUri());
+		assertSame(controllerUri, controller.getInjectionPoints()[0].getAnnotations()[0].getLocation().getUri());
+
+		// the instances of one read only
+		Bean serviceReadAgain = (Bean) cache.retrieveAll(INDEX_KEY, CachedIndexElement.class).get(0).getIndexElement().getChildren().get(0);
+		assertEquals(serviceUri, serviceReadAgain.getLocation().getUri());
+		assertNotSame(serviceUri, serviceReadAgain.getLocation().getUri());
+	}
+
+	private static WorkspaceSymbol workspaceSymbol(SimpleSymbolElement element) throws Exception {
+		// no accessor for it
+		java.lang.reflect.Field symbol = SimpleSymbolElement.class.getDeclaredField("symbol");
+		symbol.setAccessible(true);
+		return (WorkspaceSymbol) symbol.get(element);
 	}
 
 	@Test

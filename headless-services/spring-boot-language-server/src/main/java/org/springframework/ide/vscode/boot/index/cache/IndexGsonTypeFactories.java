@@ -12,6 +12,7 @@ package org.springframework.ide.vscode.boot.index.cache;
 
 import java.io.IOException;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import org.springframework.ide.vscode.boot.java.beans.ConfigPropertyIndexElement;
@@ -47,6 +48,8 @@ import org.springframework.ide.vscode.boot.java.stereotypes.StereotypeMethodElem
 import org.springframework.ide.vscode.boot.java.stereotypes.StereotypePackageElement;
 import org.springframework.ide.vscode.commons.RegisteredSubtypesTypeAdapterFactory;
 import org.springframework.ide.vscode.commons.protocol.spring.AbstractSpringIndexElement;
+import org.springframework.ide.vscode.commons.protocol.spring.AnnotationAttributeValue;
+import org.springframework.ide.vscode.commons.protocol.spring.AnnotationMetadata;
 import org.springframework.ide.vscode.commons.protocol.spring.AotProcessorElement;
 import org.springframework.ide.vscode.commons.protocol.spring.Bean;
 import org.springframework.ide.vscode.commons.protocol.spring.BeanMethodContainerElement;
@@ -82,6 +85,7 @@ public final class IndexGsonTypeFactories {
 
 	private static final TypeToken<Set<String>> NAME_SET = new TypeToken<Set<String>>() {};
 	private static final TypeToken<List<SpringIndexElement>> INDEX_ELEMENT_LIST = new TypeToken<List<SpringIndexElement>>() {};
+	private static final TypeToken<Map<String, AnnotationAttributeValue[]>> ATTRIBUTE_MAP = new TypeToken<Map<String, AnnotationAttributeValue[]>>() {};
 
 	private IndexGsonTypeFactories() {
 	}
@@ -111,6 +115,36 @@ public final class IndexGsonTypeFactories {
 					public List<SpringIndexElement> read(JsonReader in) throws IOException {
 						List<SpringIndexElement> elements = delegate.read(in);
 						return elements != null && elements.isEmpty() ? AbstractSpringIndexElement.NO_CHILDREN : elements;
+					}
+				};
+			}
+		};
+	}
+
+	/**
+	 * Reads empty maps of annotation attributes as the one empty map the annotations share when the indexer creates them,
+	 * {@link AnnotationMetadata#NO_ATTRIBUTES}, instead of an empty map per annotation.
+	 */
+	public static TypeAdapterFactory sharedNoAttributes() {
+		return new TypeAdapterFactory() {
+			@SuppressWarnings("unchecked")
+			@Override
+			public <T> TypeAdapter<T> create(Gson gson, TypeToken<T> type) {
+				if (!ATTRIBUTE_MAP.equals(type)) {
+					return null;
+				}
+
+				TypeAdapter<Map<String, AnnotationAttributeValue[]>> delegate = gson.getDelegateAdapter(this, ATTRIBUTE_MAP);
+				return (TypeAdapter<T>) new TypeAdapter<Map<String, AnnotationAttributeValue[]>>() {
+					@Override
+					public void write(JsonWriter out, Map<String, AnnotationAttributeValue[]> attributes) throws IOException {
+						delegate.write(out, attributes);
+					}
+
+					@Override
+					public Map<String, AnnotationAttributeValue[]> read(JsonReader in) throws IOException {
+						Map<String, AnnotationAttributeValue[]> attributes = delegate.read(in);
+						return attributes != null && attributes.isEmpty() ? AnnotationMetadata.NO_ATTRIBUTES : attributes;
 					}
 				};
 			}

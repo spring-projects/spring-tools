@@ -270,6 +270,41 @@ public class IndexCacheOnDiscDeltaBasedFormatTest {
 		assertSame(AbstractSpringIndexElement.NO_CHILDREN, children(mapping));
 	}
 
+	@ParameterizedTest
+	@ValueSource(strings = {"index-deltas.json", "earlier-index-deltas.json"})
+	void testReadsTheSharedEmptyMapOfAttributes(String deltas) throws Exception {
+		Files.writeString(cacheFile(INDEX_KEY), expected(deltas));
+		List<CachedIndexElement> elements = cache.retrieveAll(INDEX_KEY, CachedIndexElement.class);
+
+		Bean controller = (Bean) elements.get(1).getIndexElement().getChildren().get(0);
+		assertSame(AnnotationMetadata.NO_ATTRIBUTES, controller.getInjectionPoints()[0].getAnnotations()[0].getAttributes());
+		assertSame(AnnotationMetadata.NO_ATTRIBUTES, controller.getAnnotations()[1].getAttributes());
+
+		Map<String, AnnotationAttributeValue[]> attributes = controller.getAnnotations()[0].getAttributes();
+		assertNotSame(AnnotationMetadata.NO_ATTRIBUTES, attributes);
+		assertEquals(Set.of("value"), attributes.keySet());
+		assertEquals("'greeting' <controller> & more: ä €", attributes.get("value")[0].getName());
+
+		Bean service = (Bean) elements.get(0).getIndexElement().getChildren().get(0);
+		assertEquals("greetingService", service.getAnnotations()[0].getAttributes().get("value")[0].getName());
+	}
+
+	@Test
+	void testWritesAndReadsAnnotationsWithoutAttributeMap() throws Exception {
+		AnnotationMetadata noMap = new AnnotationMetadata("Lazy", "org.springframework.context.annotation.Lazy", false, location(DOC_A, 2, 0, 2, 5), null);
+		AnnotationMetadata emptyMap = new AnnotationMetadata("Primary", "org.springframework.context.annotation.Primary", false, location(DOC_A, 3, 0, 3, 8), new LinkedHashMap<>());
+		DocumentElement document = new DocumentElement(DOC_A);
+		document.addChild(new Bean("lazy", "com.example.Lazy", location(DOC_A, 4, 0, 4, 20), null, Set.of(),
+				new AnnotationMetadata[] {noMap, emptyMap}, false, "lazy"));
+		cache.store(INDEX_KEY, new String[0], List.of(new CachedIndexElement(DOC_A, document)), null, CachedIndexElement.class);
+
+		assertTrue(Files.readString(cacheFile(INDEX_KEY)).contains("\"attributes\":{}"));
+
+		Bean bean = (Bean) cache.retrieveAll(INDEX_KEY, CachedIndexElement.class).get(0).getIndexElement().getChildren().get(0);
+		assertNull(bean.getAnnotations()[0].getAttributes());
+		assertSame(AnnotationMetadata.NO_ATTRIBUTES, bean.getAnnotations()[1].getAttributes());
+	}
+
 	@Test
 	void testReadsProjectsThatGetOtherElementsAfterwards() throws Exception {
 		cache.store(INDEX_KEY, new String[0], List.of(new CachedIndexElement(DOC_A, new ProjectElement("formatProject"))), null, CachedIndexElement.class);

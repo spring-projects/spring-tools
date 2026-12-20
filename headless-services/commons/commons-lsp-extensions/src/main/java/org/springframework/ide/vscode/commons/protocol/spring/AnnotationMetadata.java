@@ -19,6 +19,11 @@ import org.eclipse.lsp4j.Location;
  */
 public class AnnotationMetadata {
 	
+	/**
+	 * The one empty, immutable map of attributes that all annotations without attributes share.
+	 */
+	public static final Map<String, AnnotationAttributeValue[]> NO_ATTRIBUTES = Map.of();
+	
 	private final String annotationName;
 	private final String annotationType;
 
@@ -35,7 +40,8 @@ public class AnnotationMetadata {
 		this.annotationType = annotationType;
 		this.isMetaAnnotation = isMetaAnnotation;
 		this.location = location;
-		this.attributes = attributes;
+		// most annotations have no attributes: one empty map for all of them
+		this.attributes = attributes != null && attributes.isEmpty() ? NO_ATTRIBUTES : attributes;
 	}
 	
 	public String getAnnotationName() {

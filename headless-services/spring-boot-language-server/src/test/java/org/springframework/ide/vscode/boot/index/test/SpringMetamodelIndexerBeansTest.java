@@ -221,7 +221,7 @@ public class SpringMetamodelIndexerBeansTest {
 		
 		assertEquals(Annotations.AUTOWIRED, point1Annotations[0].getAnnotationType());
 		assertEquals(new Location(docUri, new Range(new Position(19, 1), new Position(19, 11))), point1Annotations[0].getLocation());
-		assertEquals(0, point1Annotations[0].getAttributes().size());
+		assertSame(AnnotationMetadata.NO_ATTRIBUTES, point1Annotations[0].getAttributes());
 		
 		assertEquals(Annotations.QUALIFIER, point1Annotations[1].getAnnotationType());
 		assertEquals(new Location(docUri, new Range(new Position(20, 1), new Position(20, 41))), point1Annotations[1].getLocation());
@@ -238,7 +238,7 @@ public class SpringMetamodelIndexerBeansTest {
 		assertEquals(2, point2Annotations.length);
 		assertEquals(Annotations.AUTOWIRED, point2Annotations[0].getAnnotationType());
 		assertEquals(new Location(docUri, new Range(new Position(25, 1), new Position(25, 11))), point2Annotations[0].getLocation());
-		assertEquals(0, point2Annotations[0].getAttributes().size());
+		assertSame(AnnotationMetadata.NO_ATTRIBUTES, point2Annotations[0].getAttributes());
 
 		assertEquals(Annotations.QUALIFIER, point2Annotations[1].getAnnotationType());
 		assertEquals(new Location(docUri, new Range(new Position(26, 22), new Position(26, 71))), point2Annotations[1].getLocation());

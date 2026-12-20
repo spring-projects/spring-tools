@@ -39,6 +39,7 @@ import java.util.stream.Collectors;
 import org.apache.commons.codec.digest.DigestUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import org.eclipse.lsp4j.Location;
+import org.eclipse.lsp4j.Range;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ide.vscode.boot.java.beans.CachedIndexElement;
@@ -48,6 +49,7 @@ import org.springframework.ide.vscode.boot.java.utils.QualifiedTypeName;
 import org.springframework.ide.vscode.boot.java.utils.SourceJavaFile;
 import org.springframework.ide.vscode.commons.RegisteredSubtypesJsonReader;
 import org.springframework.ide.vscode.commons.RegisteredSubtypesJsonWriter;
+import org.springframework.ide.vscode.commons.protocol.spring.SpringIndexElement;
 import org.springframework.ide.vscode.commons.util.UriUtil;
 
 import com.google.common.collect.ImmutableMultimap;
@@ -365,6 +367,7 @@ public class IndexCacheOnDiscDeltaBased implements IndexCache {
 		File cacheFile = new File(cacheDirectory, cacheKey.toString() + ".json");
 		long lengthBefore = append ? cacheFile.length() : 0;
 		boolean written = false;
+		SerializationContext previousContext = SerializationContext.begin();
 
 		try {
 			try (Writer writer = new BufferedWriter(new FileWriter(cacheFile, append)))
@@ -380,6 +383,8 @@ public class IndexCacheOnDiscDeltaBased implements IndexCache {
 			log.error("cannot write symbol cache", e);
 		}
 		finally {
+			SerializationContext.end(previousContext);
+
 			// after errors, too (like a stack overflow), which are left to the caller
 			if (!written) {
 				removeIncompleteDelta(cacheFile, lengthBefore);
@@ -418,7 +423,7 @@ public class IndexCacheOnDiscDeltaBased implements IndexCache {
 		File cacheStore = new File(cacheDirectory, cacheKey.toString() + ".json");
 		if (cacheStore.exists()) {
 
-			ReadContext previousContext = ReadContext.begin();
+			SerializationContext previousContext = SerializationContext.begin();
 
 			// the index elements straight from the stream, not via a JSON tree each
 			try (JsonReader reader = new RegisteredSubtypesJsonReader(new BufferedReader(new FileReader(cacheStore)))) {
@@ -434,7 +439,7 @@ public class IndexCacheOnDiscDeltaBased implements IndexCache {
 				log.error("error reading cached symbols", e);
 			}
 			finally {
-				ReadContext.end(previousContext);
+				SerializationContext.end(previousContext);
 			}
 		}
 		return Pair.of(store, deltaCounter);
@@ -639,32 +644,36 @@ public class IndexCacheOnDiscDeltaBased implements IndexCache {
 				.registerTypeAdapterFactory(IndexGsonTypeFactories.springIndexElements())
 				.registerTypeAdapterFactory(IndexGsonTypeFactories.pathPrefixPredicates())
 				.registerTypeAdapterFactory(IndexGsonTypeFactories.canonicalNameSets())
+				.registerTypeAdapterFactory(new CachedIndexElementTypeAdapterFactory())
 				.registerTypeAdapterFactory(new LocationTypeAdapterFactory())
 				.create();
 	}
 
 	/**
-	 * The state of reading one cache file, for the type adapters of the elements in it. In a thread local, because
-	 * some adapters don't read the values they contain from the reader of the file, but from a JSON tree - like the
-	 * one of lsp4j for the locations of workspace symbols.
+	 * The state of reading or writing one cache file, for the type adapters of the elements in it. In a thread local,
+	 * because some adapters don't read and write the values they contain via the reader and writer of the file, but via
+	 * a JSON tree - like the one of lsp4j for the locations of workspace symbols.
 	 */
-	private static final class ReadContext {
+	private static final class SerializationContext {
 
-		private static final ThreadLocal<ReadContext> CURRENT = new ThreadLocal<>();
+		private static final ThreadLocal<SerializationContext> CURRENT = new ThreadLocal<>();
 
 		// the URI of a document is in every location in it: one instance of each, the way the indexer creates them
 		private final Map<String, String> uris = new HashMap<>();
 
+		// the URI of the document of the cached index element read or written at the moment
+		private String document;
+
 		/**
 		 * Begins a new context for the current thread, returns the one before it
 		 */
-		static ReadContext begin() {
-			ReadContext previous = CURRENT.get();
-			CURRENT.set(new ReadContext());
+		static SerializationContext begin() {
+			SerializationContext previous = CURRENT.get();
+			CURRENT.set(new SerializationContext());
 			return previous;
 		}
 
-		static void end(ReadContext previous) {
+		static void end(SerializationContext previous) {
 			if (previous != null) {
 				CURRENT.set(previous);
 			}
@@ -673,20 +682,147 @@ public class IndexCacheOnDiscDeltaBased implements IndexCache {
 			}
 		}
 
-		static ReadContext current() {
+		static SerializationContext current() {
 			return CURRENT.get();
 		}
 
 		String canonicalUri(String uri) {
+			if (uri == null) {
+				return null;
+			}
 			String canonical = uris.putIfAbsent(uri, uri);
 			return canonical != null ? canonical : uri;
 		}
 	}
 
 	/**
-	 * Reads and writes the locations like the reflective type adapter, but with one instance of each URI per cache file
-	 * read, instead of one per location. (Gson prefers this adapter of the declared type over the reflective one of the
-	 * runtime type: fields of subclasses of {@link Location} would not be written - there are none.)
+	 * Writes the URI of the document of a cached index element before the element, so that the locations in it don't
+	 * need to repeat it:
+	 *
+	 * <pre>
+	 * {"docURI":"file:///...","indexElement":{..."location":{"range":{...}}...}}
+	 * </pre>
+	 *
+	 * Reads the fields in any order, the element via a tree if it comes first (like in the files of earlier versions,
+	 * whose locations all have their URI).
+	 */
+	private static class CachedIndexElementTypeAdapterFactory implements TypeAdapterFactory {
+
+		@SuppressWarnings("unchecked")
+		@Override
+		public <A> TypeAdapter<A> create(Gson gson, TypeToken<A> type) {
+			if (type.getRawType() != CachedIndexElement.class) {
+				return null;
+			}
+
+			TypeAdapter<SpringIndexElement> indexElementAdapter = gson.getAdapter(SpringIndexElement.class);
+			TypeAdapter<JsonElement> jsonElementAdapter = gson.getAdapter(JsonElement.class);
+
+			return (TypeAdapter<A>) new TypeAdapter<CachedIndexElement>() {
+
+				@Override
+				public void write(JsonWriter out, CachedIndexElement element) throws IOException {
+					if (element == null) {
+						out.nullValue();
+						return;
+					}
+
+					out.beginObject();
+					out.name("docURI").value(element.getDocURI());
+					out.name("indexElement");
+					inDocument(element.getDocURI(), () -> indexElementAdapter.write(out, element.getIndexElement()));
+					out.endObject();
+				}
+
+				@Override
+				public CachedIndexElement read(JsonReader in) throws IOException {
+					if (in.peek() == JsonToken.NULL) {
+						in.nextNull();
+						return null;
+					}
+
+					String docURI = null;
+					SpringIndexElement indexElement = null;
+					JsonElement indexElementBeforeDocURI = null;
+
+					in.beginObject();
+					while (in.hasNext()) {
+						switch (in.nextName()) {
+							case "docURI" -> docURI = readDocURI(in);
+							case "indexElement" -> {
+								if (docURI != null) {
+									String document = docURI;
+									indexElement = inDocument(document, () -> indexElementAdapter.read(in));
+								}
+								else {
+									indexElementBeforeDocURI = jsonElementAdapter.read(in);
+								}
+							}
+							default -> in.skipValue();
+						}
+					}
+					in.endObject();
+
+					if (indexElementBeforeDocURI != null) {
+						JsonElement tree = indexElementBeforeDocURI;
+						indexElement = inDocument(docURI, () -> indexElementAdapter.fromJsonTree(tree));
+					}
+					return new CachedIndexElement(docURI, indexElement);
+				}
+
+				private String readDocURI(JsonReader in) throws IOException {
+					if (in.peek() == JsonToken.NULL) {
+						in.nextNull();
+						return null;
+					}
+					SerializationContext context = SerializationContext.current();
+					return context != null ? context.canonicalUri(in.nextString()) : in.nextString();
+				}
+			};
+		}
+
+		private static <R> R inDocument(String document, IOSupplier<R> action) throws IOException {
+			SerializationContext context = SerializationContext.current();
+			if (context == null) {
+				return action.get();
+			}
+
+			String previous = context.document;
+			context.document = document;
+			try {
+				return action.get();
+			}
+			finally {
+				context.document = previous;
+			}
+		}
+
+		private static void inDocument(String document, IORunnable action) throws IOException {
+			inDocument(document, () -> {
+				action.run();
+				return null;
+			});
+		}
+
+		@FunctionalInterface
+		private interface IOSupplier<R> {
+			R get() throws IOException;
+		}
+
+		@FunctionalInterface
+		private interface IORunnable {
+			void run() throws IOException;
+		}
+	}
+
+	/**
+	 * Reads and writes the locations like the reflective type adapter, but without the URI of a location in the document
+	 * of the cached index element it belongs to - and with one instance of each URI per cache file read, instead of one
+	 * per location. (Gson prefers this adapter of the declared type over the reflective one of the runtime type: fields
+	 * of subclasses of {@link Location} would not be written - there are none.)
+	 * <p>
+	 * A location without URI is read as one in the document of its element. It can't be one whose URI is null: lsp4j
+	 * doesn't create those.
 	 */
 	private static class LocationTypeAdapterFactory implements TypeAdapterFactory {
 
@@ -698,19 +834,35 @@ public class IndexCacheOnDiscDeltaBased implements IndexCache {
 			}
 
 			TypeAdapter<Location> delegate = gson.getDelegateAdapter(this, TypeToken.get(Location.class));
+			TypeAdapter<Range> rangeAdapter = gson.getAdapter(Range.class);
+
 			return (TypeAdapter<A>) new TypeAdapter<Location>() {
 
 				@Override
 				public void write(JsonWriter out, Location location) throws IOException {
-					delegate.write(out, location);
+					SerializationContext context = SerializationContext.current();
+					// not without range, too: lsp4j couldn't tell the left from the right of an Either<Location, WorkspaceSymbolLocation> anymore
+					if (location != null && location.getRange() != null && context != null && context.document != null
+							&& context.document.equals(location.getUri())) {
+						out.beginObject();
+						out.name("range");
+						rangeAdapter.write(out, location.getRange());
+						out.endObject();
+					}
+					else {
+						delegate.write(out, location);
+					}
 				}
 
 				@Override
 				public Location read(JsonReader in) throws IOException {
 					Location location = delegate.read(in);
-					ReadContext context = ReadContext.current();
-					if (location != null && location.getUri() != null && context != null) {
-						location.setUri(context.canonicalUri(location.getUri()));
+					SerializationContext context = SerializationContext.current();
+					if (location != null && context != null) {
+						String uri = location.getUri() != null ? context.canonicalUri(location.getUri()) : context.document;
+						if (uri != null) {
+							location.setUri(uri);
+						}
 					}
 					return location;
 				}

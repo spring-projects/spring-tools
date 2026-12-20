@@ -38,6 +38,7 @@ import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
 import org.eclipse.lsp4j.Diagnostic;
+import org.eclipse.lsp4j.DiagnosticRelatedInformation;
 import org.eclipse.lsp4j.DiagnosticSeverity;
 import org.eclipse.lsp4j.DocumentSymbol;
 import org.eclipse.lsp4j.Location;
@@ -51,6 +52,8 @@ import org.eclipse.lsp4j.jsonrpc.messages.Either;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.ide.vscode.boot.index.cache.IndexCacheKey;
 import org.springframework.ide.vscode.boot.index.cache.IndexCacheOnDiscDeltaBased;
 import org.springframework.ide.vscode.boot.index.cache.IndexCacheable;
@@ -66,9 +69,11 @@ import org.springframework.ide.vscode.commons.protocol.spring.Bean;
 import org.springframework.ide.vscode.commons.protocol.spring.DocumentElement;
 import org.springframework.ide.vscode.commons.protocol.spring.InjectionPoint;
 import org.springframework.ide.vscode.commons.protocol.spring.SimpleSymbolElement;
+import org.springframework.ide.vscode.commons.protocol.spring.SpringIndexElement;
 import org.springframework.ide.vscode.commons.util.UriUtil;
 
 import com.google.common.collect.ImmutableMultimap;
+import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
@@ -80,9 +85,14 @@ import com.google.gson.stream.JsonWriter;
 
 /**
  * Pins the format of the files of {@link IndexCacheOnDiscDeltaBased}, so that the language server keeps reading the
- * caches written by earlier versions and the other way around. The expected files in
- * <code>src/test/resources/index-cache-format</code> were written by the implementation that serialized every delta via
- * a JSON tree, with <code>${...}</code> placeholders for the file paths and document URIs, which differ by platform.
+ * caches it has written before. The expected files in <code>src/test/resources/index-cache-format</code> have
+ * <code>${...}</code> placeholders for the file paths and document URIs, which differ by platform:
+ * <ul>
+ * <li><code>earlier-index-*.json</code> and <code>diagnostics-deltas.json</code>: written by the implementation that
+ * serialized every delta via a JSON tree, with the URI of the document in every location</li>
+ * <li><code>index-*.json</code>: the same, but with the URI of the document of a cached index element before the
+ * element, and not in its locations</li>
+ * </ul>
  *
  * @author Martin Lippert
  */
@@ -123,7 +133,7 @@ public class IndexCacheOnDiscDeltaBasedFormatTest {
 	//
 
 	@Test
-	void testWritesIndexDeltasInTheFormatOfEarlierVersions() throws Exception {
+	void testWritesIndexDeltas() throws Exception {
 		writeIndexDeltas(cache);
 		assertEquals(expected("index-deltas.json"), cacheFileContent(INDEX_KEY));
 
@@ -131,9 +141,10 @@ public class IndexCacheOnDiscDeltaBasedFormatTest {
 		assertEquals(expected("index-snapshot.json"), cacheFileContent(INDEX_KEY));
 	}
 
-	@Test
-	void testReadsIndexDeltasWrittenByEarlierVersions() throws Exception {
-		Files.writeString(cacheFile(INDEX_KEY), expected("index-deltas.json"));
+	@ParameterizedTest
+	@ValueSource(strings = {"index-deltas.json", "earlier-index-deltas.json"})
+	void testReadsIndexDeltas(String deltas) throws Exception {
+		Files.writeString(cacheFile(INDEX_KEY), expected(deltas));
 
 		List<CachedIndexElement> elements = cache.retrieveAll(INDEX_KEY, CachedIndexElement.class);
 		assertEquals(List.of(DOC_B, DOC_A), elements.stream().map(CachedIndexElement::getDocURI).toList());
@@ -193,20 +204,22 @@ public class IndexCacheOnDiscDeltaBasedFormatTest {
 		assertEquals("greeting(String)", mapping.getMethodSignature());
 		assertEquals("abc123", mapping.getContentHash());
 
-		// everything read, all deltas applied - and written again exactly as before
+		// everything read, all deltas applied - and written again in the current format
 		cache.compactNow(INDEX_KEY, CachedIndexElement.class);
 		assertEquals(expected("index-snapshot.json"), cacheFileContent(INDEX_KEY));
 	}
 
-	@Test
-	void testReadsOneInstanceOfTheUriOfEachDocument() throws Exception {
-		Files.writeString(cacheFile(INDEX_KEY), expected("index-deltas.json"));
+	@ParameterizedTest
+	@ValueSource(strings = {"index-deltas.json", "earlier-index-deltas.json"})
+	void testReadsOneInstanceOfTheUriOfEachDocument(String deltas) throws Exception {
+		Files.writeString(cacheFile(INDEX_KEY), expected(deltas));
 		List<CachedIndexElement> elements = cache.retrieveAll(INDEX_KEY, CachedIndexElement.class);
 
 		DocumentElement serviceDocument = (DocumentElement) elements.get(0).getIndexElement();
 		Bean service = (Bean) serviceDocument.getChildren().get(0);
 		String serviceUri = service.getLocation().getUri();
 		assertEquals(DOC_B, serviceUri);
+		assertSame(serviceUri, elements.get(0).getDocURI());
 		assertSame(serviceUri, service.getAnnotations()[0].getLocation().getUri());
 		assertSame(serviceUri, service.getAnnotations()[0].getAttributes().get("value")[0].getLocation().getUri());
 		// read via a JSON tree by the type adapter of lsp4j
@@ -215,6 +228,7 @@ public class IndexCacheOnDiscDeltaBasedFormatTest {
 		Bean controller = (Bean) elements.get(1).getIndexElement().getChildren().get(0);
 		String controllerUri = controller.getLocation().getUri();
 		assertEquals(DOC_A, controllerUri);
+		assertSame(controllerUri, elements.get(1).getDocURI());
 		assertSame(controllerUri, controller.getAnnotations()[0].getLocation().getUri());
 		assertSame(controllerUri, controller.getAnnotations()[0].getAttributes().get("value")[0].getLocation().getUri());
 		assertSame(controllerUri, controller.getInjectionPoints()[0].getLocation().getUri());
@@ -231,6 +245,70 @@ public class IndexCacheOnDiscDeltaBasedFormatTest {
 		java.lang.reflect.Field symbol = SimpleSymbolElement.class.getDeclaredField("symbol");
 		symbol.setAccessible(true);
 		return (WorkspaceSymbol) symbol.get(element);
+	}
+
+	@Test
+	void testWritesTheUriOfLocationsInOtherDocuments() throws Exception {
+		DocumentElement document = new DocumentElement(DOC_A);
+		document.addChild(new Bean("greetingController", "com.example.GreetingController", location(DOC_A, 10, 0, 10, 30),
+				new InjectionPoint[] {new InjectionPoint("service", "com.example.GreetingService", location(DOC_B, 6, 0, 6, 20), null)},
+				Set.of(), new AnnotationMetadata[0], false, "controller"));
+		cache.store(INDEX_KEY, new String[0], List.of(new CachedIndexElement(DOC_A, document)), null, CachedIndexElement.class);
+
+		String content = cacheFileContent(INDEX_KEY);
+		assertTrue(content.contains("\"location\":{\"range\":"), content);
+		assertTrue(content.contains("\"location\":{\"uri\":\"" + DOC_B + "\",\"range\":"), content);
+
+		Bean bean = (Bean) cache.retrieveAll(INDEX_KEY, CachedIndexElement.class).get(0).getIndexElement().getChildren().get(0);
+		assertEquals(location(DOC_A, 10, 0, 10, 30), bean.getLocation());
+		assertEquals(location(DOC_B, 6, 0, 6, 20), bean.getInjectionPoints()[0].getLocation());
+	}
+
+	@Test
+	void testWritesTheUriOfLocationsWithoutRange() throws Exception {
+		Location withoutRange = new Location();
+		withoutRange.setUri(DOC_A);
+
+		DocumentElement document = new DocumentElement(DOC_A);
+		document.addChild(new Bean("greetingController", "com.example.GreetingController", withoutRange, null, Set.of(), new AnnotationMetadata[0], false, "controller"));
+		document.addChild(new SimpleSymbolElement(new WorkspaceSymbol("symbol", SymbolKind.Class, Either.forLeft(withoutRange))));
+		cache.store(INDEX_KEY, new String[0], List.of(new CachedIndexElement(DOC_A, document)), null, CachedIndexElement.class);
+
+		String content = cacheFileContent(INDEX_KEY);
+		assertFalse(content.contains("\"location\":{}"), content);
+
+		// the location of the symbol reads as a workspace symbol location, like it did before
+		List<SpringIndexElement> children = cache.retrieveAll(INDEX_KEY, CachedIndexElement.class).get(0).getIndexElement().getChildren();
+		assertEquals(2, children.size());
+		assertEquals(withoutRange, ((Bean) children.get(0)).getLocation());
+		assertEquals(DOC_A, workspaceSymbol((SimpleSymbolElement) children.get(1)).getLocation().getRight().getUri());
+	}
+
+	@Test
+	void testWritesTheUriOfLocationsOfElementsWithoutDocument() throws Exception {
+		DocumentElement document = new DocumentElement(DOC_A);
+		document.addChild(new Bean("greetingController", "com.example.GreetingController", location(DOC_A, 10, 0, 10, 30), null, Set.of(),
+				new AnnotationMetadata[0], false, "controller"));
+		cache.store(INDEX_KEY, new String[0], List.of(new CachedIndexElement(null, document)), null, CachedIndexElement.class);
+
+		String content = cacheFileContent(INDEX_KEY);
+		assertTrue(content.contains("\"elements\":[{\"indexElement\":{"), content);
+		assertTrue(content.contains("\"location\":{\"uri\":\"" + DOC_A + "\",\"range\":"), content);
+
+		CachedIndexElement element = cache.retrieveAll(INDEX_KEY, CachedIndexElement.class).get(0);
+		assertNull(element.getDocURI());
+		assertEquals(location(DOC_A, 10, 0, 10, 30), ((Bean) element.getIndexElement().getChildren().get(0)).getLocation());
+	}
+
+	@Test
+	void testWritesTheUriOfLocationsOutsideOfIndexElements() throws Exception {
+		CachedDiagnostic diagnostic = diagnostic(DOC_A, "Don't use field injection");
+		diagnostic.getDiagnostic().setRelatedInformation(List.of(new DiagnosticRelatedInformation(location(DOC_A, 3, 0, 3, 10), "here")));
+		cache.store(DIAGNOSTICS_KEY, new String[0], List.of(diagnostic), null, CachedDiagnostic.class);
+
+		assertTrue(cacheFileContent(DIAGNOSTICS_KEY).contains("\"location\":{\"uri\":\"" + DOC_A + "\",\"range\":"));
+		Diagnostic read = cache.retrieveAll(DIAGNOSTICS_KEY, CachedDiagnostic.class).get(0).getDiagnostic();
+		assertEquals(location(DOC_A, 3, 0, 3, 10), read.getRelatedInformation().get(0).getLocation());
 	}
 
 	@Test
@@ -292,6 +370,8 @@ public class IndexCacheOnDiscDeltaBasedFormatTest {
 		Bean controller = (Bean) elements.get(0).getIndexElement().getChildren().get(0);
 		assertEquals("greetingController", controller.getName());
 		assertEquals("/greeting", ((RequestMappingIndexElement) controller.getChildren().get(0)).getPath());
+		// read via a JSON tree, with the URI of its document
+		assertEquals(location(DOC_A, 10, 0, 10, 30), controller.getLocation());
 		assertEquals("greetingService", ((Bean) elements.get(1).getIndexElement().getChildren().get(0)).getName());
 
 		// written again with the type field first: the same as before
@@ -299,14 +379,21 @@ public class IndexCacheOnDiscDeltaBasedFormatTest {
 		assertEquals(snapshot, cacheFileContent(INDEX_KEY));
 	}
 
-	@Test
-	void testReadsDeltasWithTheirFieldsInReverseOrder() throws Exception {
-		// the data of every delta before its type, the elements of every store before their type
-		String reversed = expected("index-deltas.json").lines()
+	@ParameterizedTest
+	@ValueSource(strings = {"index-deltas.json", "earlier-index-deltas.json"})
+	void testReadsDeltasWithTheirFieldsInReverseOrder(String deltas) throws Exception {
+		// the data of every delta before its type, the elements of every store before their type,
+		// the index elements before the URIs of their documents
+		String reversed = expected(deltas).lines()
 				.map(IndexCacheOnDiscDeltaBasedFormatTest::reversed)
 				.collect(Collectors.joining("\n", "", "\n"));
 		assertTrue(reversed.contains("{\"data\":{\"files\":["), reversed);
 		Files.writeString(cacheFile(INDEX_KEY), reversed);
+
+		// the locations with the URI of their document, which comes after them now
+		List<CachedIndexElement> elements = cache.retrieveAll(INDEX_KEY, CachedIndexElement.class);
+		assertEquals(location(DOC_B, 6, 0, 6, 20), ((Bean) elements.get(0).getIndexElement().getChildren().get(0)).getLocation());
+		assertEquals(location(DOC_A, 10, 0, 10, 30), ((Bean) elements.get(1).getIndexElement().getChildren().get(0)).getLocation());
 
 		cache.compactNow(INDEX_KEY, CachedIndexElement.class);
 		assertEquals(expected("index-snapshot.json"), cacheFileContent(INDEX_KEY));
@@ -620,7 +707,7 @@ public class IndexCacheOnDiscDeltaBasedFormatTest {
 	}
 
 	/**
-	 * The delta with the fields of its envelope, its data and its store in reverse order
+	 * The delta with the fields of its envelope, its data, its store and the cached elements in it in reverse order
 	 */
 	private static String reversed(String deltaLine) {
 		JsonObject delta = reversed(JsonParser.parseString(deltaLine).getAsJsonObject());
@@ -628,7 +715,11 @@ public class IndexCacheOnDiscDeltaBasedFormatTest {
 		JsonObject data = reversed(delta.getAsJsonObject("data"));
 		for (String store : List.of("store", "deltaStore")) {
 			if (data.get(store) instanceof JsonObject storeObject) {
-				data.add(store, reversed(storeObject));
+				JsonObject reversedStore = reversed(storeObject);
+				JsonArray elements = new JsonArray();
+				reversedStore.getAsJsonArray("elements").forEach(element -> elements.add(reversed(element.getAsJsonObject())));
+				reversedStore.add("elements", elements);
+				data.add(store, reversedStore);
 			}
 		}
 		delta.add("data", data);

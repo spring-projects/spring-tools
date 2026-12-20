@@ -18,8 +18,9 @@ import java.io.FileWriter;
 import java.io.IOException;
 import java.io.Writer;
 import java.lang.reflect.Array;
-import java.lang.reflect.Type;
+import java.nio.channels.FileChannel;
 import java.nio.file.Files;
+import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
@@ -52,18 +53,15 @@ import com.google.common.collect.Multimap;
 import com.google.common.collect.MultimapBuilder;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
-import com.google.gson.JsonDeserializationContext;
-import com.google.gson.JsonDeserializer;
 import com.google.gson.JsonElement;
-import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
-import com.google.gson.JsonPrimitive;
-import com.google.gson.JsonSerializationContext;
-import com.google.gson.JsonSerializer;
 import com.google.gson.Strictness;
+import com.google.gson.TypeAdapter;
+import com.google.gson.TypeAdapterFactory;
 import com.google.gson.reflect.TypeToken;
 import com.google.gson.stream.JsonReader;
 import com.google.gson.stream.JsonToken;
+import com.google.gson.stream.JsonWriter;
 
 /**
  * @author Martin Lippert
@@ -361,16 +359,51 @@ public class IndexCacheOnDiscDeltaBased implements IndexCache {
 	}
 	
 	private <T extends IndexCacheable> void persist(IndexCacheKey cacheKey, DeltaElement<T> delta, boolean append) {
-		DeltaStorage<T> deltaStorage = new DeltaStorage<T>(delta);
+		File cacheFile = new File(cacheDirectory, cacheKey.toString() + ".json");
+		long lengthBefore = append ? cacheFile.length() : 0;
+		boolean written = false;
 
-		try (Writer writer = new BufferedWriter(new FileWriter(new File(cacheDirectory, cacheKey.toString() + ".json"), append)))
-		{
-			gson.toJson(deltaStorage, writer);
-			
-			writer.write("\n");
+		try {
+			try (Writer writer = new BufferedWriter(new FileWriter(cacheFile, append)))
+			{
+				gson.toJson(new DeltaStorage<T>(delta), DeltaStorage.class, writer);
+				
+				writer.write("\n");
+			}
+			written = true;
 		}
 		catch (Exception e) {
 			log.error("cannot write symbol cache", e);
+		}
+		finally {
+			// after errors, too (like a stack overflow), which are left to the caller
+			if (!written) {
+				removeIncompleteDelta(cacheFile, lengthBefore);
+			}
+		}
+	}
+
+	/**
+	 * Removes what has been written of a delta that couldn't be written completely, so that the deltas before it can still
+	 * be read: truncates the cache file to its length before the delta - or deletes it, if the delta has been the first
+	 * one, like a snapshot, which must not leave the data of an earlier snapshot behind
+	 */
+	private void removeIncompleteDelta(File cacheFile, long lengthBefore) {
+		if (lengthBefore == 0) {
+			try {
+				Files.deleteIfExists(cacheFile.toPath());
+				return;
+			}
+			catch (IOException e) {
+				log.error("cannot delete incomplete symbol cache, truncating it instead", e);
+			}
+		}
+
+		try (FileChannel channel = FileChannel.open(cacheFile.toPath(), StandardOpenOption.WRITE)) {
+			channel.truncate(lengthBefore);
+		}
+		catch (IOException e) {
+			log.error("cannot remove incomplete delta from symbol cache", e);
 		}
 	}
 	
@@ -581,101 +614,290 @@ public class IndexCacheOnDiscDeltaBased implements IndexCache {
 
 	//
 	//
-	// GSON serialize / deserialize adapters for the various types involved here that have special needs around JSON
+	// GSON type adapter for the deltas: reads and writes them as a stream, without a JSON tree of a whole delta
 	//
 	//
 
-	
-	private static final Set<String> ALLOWED_DELTA_ELEMENT_TYPES = Set.of(
-			DeltaSnapshot.class.getName(),
-			DeltaDelete.class.getName(),
-			DeltaUpdate.class.getName()
-	);
+
+	private static final String DELTA_SNAPSHOT = DeltaSnapshot.class.getName();
+	private static final String DELTA_UPDATE = DeltaUpdate.class.getName();
+	private static final String DELTA_DELETE = DeltaDelete.class.getName();
 
 	static Gson createGson(Set<String> allowedElementTypes) {
 		return new GsonBuilder()
-				.registerTypeAdapter(DeltaStorage.class, new DeltaStorageAdapter())
-				.registerTypeAdapter(IndexCacheStore.class, new IndexCacheStoreAdapter(allowedElementTypes))
+				.registerTypeAdapterFactory(new DeltaStorageTypeAdapterFactory(allowedElementTypes))
 				.registerTypeAdapterFactory(IndexGsonTypeFactories.springIndexElements())
 				.registerTypeAdapterFactory(IndexGsonTypeFactories.pathPrefixPredicates())
 				.registerTypeAdapterFactory(IndexGsonTypeFactories.canonicalNameSets())
 				.create();
 	}
-	
-	
-	private static class IndexCacheStoreAdapter implements JsonDeserializer<IndexCacheStore<?>> {
+
+	private static class DeltaStorageTypeAdapterFactory implements TypeAdapterFactory {
 
 		private final Set<String> allowedElementTypes;
 
-		private IndexCacheStoreAdapter(Set<String> allowedElementTypes) {
+		private DeltaStorageTypeAdapterFactory(Set<String> allowedElementTypes) {
 			this.allowedElementTypes = allowedElementTypes;
 		}
 
-		@SuppressWarnings({ "rawtypes", "unchecked" })
+		@SuppressWarnings("unchecked")
 		@Override
-		public IndexCacheStore<?> deserialize(JsonElement json, Type typeOfT, JsonDeserializationContext context)
-				throws JsonParseException {
-	        JsonObject parsedObject = json.getAsJsonObject();
+		public <A> TypeAdapter<A> create(Gson gson, TypeToken<A> type) {
+			if (type.getRawType() != DeltaStorage.class) {
+				return null;
+			}
+			return (TypeAdapter<A>) new DeltaStorageTypeAdapter(gson, allowedElementTypes).nullSafe();
+		}
+	}
 
-			String className = parsedObject.get("elementType").getAsString();
+	/**
+	 * Reads and writes the deltas field by field and leaves the elements, timestamps and dependencies to the adapters of
+	 * their types. A snapshot of a large project can be tens of megabytes, which this doesn't turn into a tree first.
+	 * Writes the same JSON as the serialization of the fields of the delta classes did before:
+	 *
+	 * <pre>
+	 * {"type":"...$DeltaSnapshot","data":{"store":{"elementType":"...","timestampedFiles":{...},"elements":[...],"dependencies":{...}}}}
+	 * {"type":"...$DeltaUpdate","data":{"deltaStore":{...the same...}}}
+	 * {"type":"...$DeltaDelete","data":{"files":[...]}}
+	 * </pre>
+	 *
+	 * Reads the fields in any order, but checks the types of the delta and its elements before reading the rest.
+	 * <p>
+	 * The index elements themselves are polymorphic: their type adapter factory still turns each of them into a tree of
+	 * its own.
+	 */
+	private static class DeltaStorageTypeAdapter extends TypeAdapter<DeltaStorage<?>> {
 
+		private final Gson gson;
+		private final Set<String> allowedElementTypes;
+
+		private final TypeAdapter<JsonElement> jsonElementAdapter;
+		private final TypeAdapter<String[]> filesAdapter;
+		private final TypeAdapter<SortedMap<String, Long>> timestampsAdapter;
+		private final TypeAdapter<List<IndexCacheable>> elementsWriteAdapter;
+		private final TypeAdapter<Map<String, Collection<String>>> dependenciesWriteAdapter;
+		private final TypeAdapter<HashMap<String, Collection<String>>> dependenciesReadAdapter;
+
+		private DeltaStorageTypeAdapter(Gson gson, Set<String> allowedElementTypes) {
+			this.gson = gson;
+			this.allowedElementTypes = allowedElementTypes;
+
+			this.jsonElementAdapter = gson.getAdapter(JsonElement.class);
+			this.filesAdapter = gson.getAdapter(String[].class);
+			this.timestampsAdapter = gson.getAdapter(new TypeToken<SortedMap<String, Long>>() {});
+
+			// the declared types of the fields of the store - the elements get written with the adapters of their runtime types
+			this.elementsWriteAdapter = gson.getAdapter(new TypeToken<List<IndexCacheable>>() {});
+			this.dependenciesWriteAdapter = gson.getAdapter(new TypeToken<Map<String, Collection<String>>>() {});
+
+			// a mutable map, like the one the store has been read into before
+			this.dependenciesReadAdapter = gson.getAdapter(new TypeToken<HashMap<String, Collection<String>>>() {});
+		}
+
+		@Override
+		public void write(JsonWriter out, DeltaStorage<?> deltaStorage) throws IOException {
+			DeltaElement<?> delta = deltaStorage.storedElement();
+
+			out.beginObject();
+			out.name("type").value(delta.getClass().getName());
+			out.name("data");
+			out.beginObject();
+
+			switch (delta) {
+				case DeltaSnapshot<?> snapshot -> {
+					out.name("store");
+					writeStore(out, snapshot.store);
+				}
+				case DeltaUpdate<?> update -> {
+					out.name("deltaStore");
+					writeStore(out, update.deltaStore);
+				}
+				case DeltaDelete<?> delete -> {
+					out.name("files");
+					filesAdapter.write(out, delete.files);
+				}
+				default -> throw new IllegalArgumentException("cannot serialize delta of unknown type " + delta.getClass().getName());
+			}
+
+			out.endObject();
+			out.endObject();
+		}
+
+		@SuppressWarnings("unchecked")
+		private void writeStore(JsonWriter out, IndexCacheStore<?> store) throws IOException {
+			if (store == null) {
+				out.nullValue();
+				return;
+			}
+
+			out.beginObject();
+			out.name("elementType").value(store.elementType);
+			out.name("timestampedFiles");
+			timestampsAdapter.write(out, store.timestampedFiles);
+			out.name("elements");
+			elementsWriteAdapter.write(out, (List<IndexCacheable>) store.elements);
+			out.name("dependencies");
+			dependenciesWriteAdapter.write(out, store.dependencies);
+			out.endObject();
+		}
+
+		@Override
+		public DeltaStorage<?> read(JsonReader in) throws IOException {
+			String type = null;
+			DeltaElement<?> delta = null;
+			JsonElement dataBeforeType = null;
+
+			in.beginObject();
+			while (in.hasNext()) {
+				switch (in.nextName()) {
+					case "type" -> type = checkDeltaType(in.nextString());
+					case "data" -> {
+						if (type != null) {
+							delta = readDelta(in, type);
+						}
+						else {
+							dataBeforeType = jsonElementAdapter.read(in);
+						}
+					}
+					default -> in.skipValue();
+				}
+			}
+			in.endObject();
+
+			if (type == null) {
+				throw new JsonParseException("cannot parse delta storage: missing type");
+			}
+			if (dataBeforeType != null) {
+				delta = readDelta(dataBeforeType, type);
+			}
+			if (delta == null) {
+				throw new JsonParseException("cannot parse delta storage: missing data");
+			}
+			return new DeltaStorage<>(delta);
+		}
+
+		/**
+		 * Reads the data of a delta from the tree it has been buffered in, because it came before the type of the delta
+		 */
+		private DeltaElement<?> readDelta(JsonElement data, String type) {
+			TypeAdapter<DeltaElement<?>> dataAdapter = new TypeAdapter<>() {
+				@Override
+				public void write(JsonWriter out, DeltaElement<?> value) {
+					throw new UnsupportedOperationException();
+				}
+
+				@Override
+				public DeltaElement<?> read(JsonReader in) throws IOException {
+					return readDelta(in, type);
+				}
+			};
+			return dataAdapter.fromJsonTree(data);
+		}
+
+		private String checkDeltaType(String type) {
+			if (!DELTA_SNAPSHOT.equals(type) && !DELTA_UPDATE.equals(type) && !DELTA_DELETE.equals(type)) {
+				throw new JsonParseException("cannot parse delta storage: type '" + type
+						+ "' is not in the list of known delta element types");
+			}
+			return type;
+		}
+
+		private DeltaElement<?> readDelta(JsonReader in, String type) throws IOException {
+			if (in.peek() == JsonToken.NULL) {
+				in.nextNull();
+				return null;
+			}
+
+			String field = DELTA_DELETE.equals(type) ? "files" : DELTA_SNAPSHOT.equals(type) ? "store" : "deltaStore";
+			String[] files = null;
+			IndexCacheStore<?> store = null;
+
+			in.beginObject();
+			while (in.hasNext()) {
+				if (field.equals(in.nextName())) {
+					if (DELTA_DELETE.equals(type)) {
+						files = filesAdapter.read(in);
+					}
+					else {
+						store = readStore(in);
+					}
+				}
+				else {
+					in.skipValue();
+				}
+			}
+			in.endObject();
+
+			if (files == null && store == null) {
+				throw new JsonParseException("cannot parse delta storage: missing '" + field + "'");
+			}
+			return DELTA_DELETE.equals(type) ? new DeltaDelete<>(files) : DELTA_SNAPSHOT.equals(type) ? new DeltaSnapshot<>(store) : new DeltaUpdate<>(store);
+		}
+
+		@SuppressWarnings({ "rawtypes", "unchecked" })
+		private IndexCacheStore<?> readStore(JsonReader in) throws IOException {
+			if (in.peek() == JsonToken.NULL) {
+				in.nextNull();
+				return null;
+			}
+
+			Class<? extends IndexCacheable> elementType = null;
+			SortedMap<String, Long> timestampedFiles = null;
+			List<?> elements = null;
+			JsonElement elementsBeforeType = null;
+			Map<String, Collection<String>> dependencies = null;
+
+			in.beginObject();
+			while (in.hasNext()) {
+				switch (in.nextName()) {
+					case "elementType" -> elementType = elementType(in.nextString());
+					case "timestampedFiles" -> timestampedFiles = timestampsAdapter.read(in);
+					case "elements" -> {
+						if (elementType != null) {
+							elements = elementsReadAdapter(elementType).read(in);
+						}
+						else {
+							elementsBeforeType = jsonElementAdapter.read(in);
+						}
+					}
+					case "dependencies" -> dependencies = dependenciesReadAdapter.read(in);
+					default -> in.skipValue();
+				}
+			}
+			in.endObject();
+
+			if (elementType == null) {
+				throw new JsonParseException("cannot parse index cache: missing element type");
+			}
+			if (elementsBeforeType != null) {
+				elements = elementsReadAdapter(elementType).fromJsonTree(elementsBeforeType);
+			}
+
+			// written by every version, an incomplete store has to be a broken cache file
+			if (timestampedFiles == null || elements == null || dependencies == null) {
+				throw new JsonParseException("cannot parse index cache: incomplete store");
+			}
+			return new IndexCacheStore(timestampedFiles, elements, dependencies, elementType);
+		}
+
+		private Class<? extends IndexCacheable> elementType(String className) {
 			if (!allowedElementTypes.contains(className)) {
 				throw new JsonParseException("cannot parse index cache: element type '" + className
 						+ "' is not in the list of known types");
 			}
 
 			try {
-				Class<?> elementType = Class.forName(className);
-
-				JsonElement elementsObject = parsedObject.get("elements");
-				Type elementListType = TypeToken.getParameterized(List.class, elementType).getType();
-				List elements = context.deserialize(elementsObject, elementListType);
-
-				JsonElement timestampedFilesObject = parsedObject.get("timestampedFiles");
-				Type timestampsMapType = TypeToken.getParameterized(SortedMap.class, String.class, Long.class).getType();
-				SortedMap timestampedFiles = context.deserialize(timestampedFilesObject, timestampsMapType);
-
-				JsonElement dependenciesObject = parsedObject.get("dependencies");
-				Map dependencies = context.deserialize(dependenciesObject, HashMap.class);
-
-				return new IndexCacheStore(timestampedFiles, elements, dependencies, elementType);
-
-			} catch (ClassNotFoundException e) {
-	            throw new JsonParseException("cannot parse data from index cache with element type: " + className, e);
+				return Class.forName(className).asSubclass(IndexCacheable.class);
+			} catch (ClassNotFoundException | ClassCastException e) {
+				throw new JsonParseException("cannot parse data from index cache with element type: " + className, e);
 			}
-
 		}
-		
+
+		@SuppressWarnings("unchecked")
+		private TypeAdapter<List<?>> elementsReadAdapter(Class<? extends IndexCacheable> elementType) {
+			return (TypeAdapter<List<?>>) gson.getAdapter(TypeToken.getParameterized(List.class, elementType));
+		}
+
 	}
 
-	private static class DeltaStorageAdapter implements JsonSerializer<DeltaStorage<?>>, JsonDeserializer<DeltaStorage<?>> {
-
-	    @Override
-	    public JsonElement serialize(DeltaStorage<?> deltaElement, Type typeOfSrc, JsonSerializationContext context) {
-	        JsonObject result = new JsonObject();
-	        result.add("type", new JsonPrimitive(deltaElement.storedElement.getClass().getName()));
-	        result.add("data", context.serialize(deltaElement.storedElement));
-	        return result;
-	    }
-
-	    @Override
-	    public DeltaStorage<?> deserialize(JsonElement json, Type type, JsonDeserializationContext context) throws JsonParseException {
-	        JsonObject parsedObject = json.getAsJsonObject();
-	        String className = parsedObject.get("type").getAsString();
-	        JsonElement element = parsedObject.get("data");
-
-			if (!ALLOWED_DELTA_ELEMENT_TYPES.contains(className)) {
-				throw new JsonParseException("cannot parse delta storage: type '" + className
-						+ "' is not in the list of known delta element types");
-			}
-
-	        try {
-	            return new DeltaStorage<>(context.deserialize(element, Class.forName(className)));
-	        } catch (ClassNotFoundException cnfe) {
-	            throw new JsonParseException("cannot parse data from unknown SymbolAddOnInformation subtype: " + type, cnfe);
-	        }
-	    }
-	}
-
-	
 }

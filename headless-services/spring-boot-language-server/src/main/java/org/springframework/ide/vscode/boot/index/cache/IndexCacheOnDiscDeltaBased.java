@@ -644,6 +644,7 @@ public class IndexCacheOnDiscDeltaBased implements IndexCache {
 				.registerTypeAdapterFactory(IndexGsonTypeFactories.springIndexElements())
 				.registerTypeAdapterFactory(IndexGsonTypeFactories.pathPrefixPredicates())
 				.registerTypeAdapterFactory(IndexGsonTypeFactories.canonicalNameSets())
+				.registerTypeAdapterFactory(IndexGsonTypeFactories.sharedNoChildren())
 				.registerTypeAdapterFactory(new CachedIndexElementTypeAdapterFactory())
 				.registerTypeAdapterFactory(new LocationTypeAdapterFactory())
 				.create();

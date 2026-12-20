@@ -73,6 +73,10 @@ public class ProjectElement implements SpringIndexElement {
 			documents.put(document.getDocURI(), document);
 		}
 		else {
+			// like for a project read from the index cache, which shares one empty list among all elements without children
+			if (otherElements == AbstractSpringIndexElement.NO_CHILDREN) {
+				otherElements = new ArrayList<>();
+			}
 			otherElements.add(child);
 		}
 		this.cachedBeans = null;
@@ -83,7 +87,7 @@ public class ProjectElement implements SpringIndexElement {
 		if (doc instanceof DocumentElement document) {
 			documents.remove(document.getDocURI());
 		}
-		else {
+		else if (otherElements != AbstractSpringIndexElement.NO_CHILDREN) {
 			otherElements.remove(doc);
 		}
 		this.cachedBeans = null;

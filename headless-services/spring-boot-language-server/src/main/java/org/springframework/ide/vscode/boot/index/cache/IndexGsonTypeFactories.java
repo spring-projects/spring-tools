@@ -11,6 +11,7 @@
 package org.springframework.ide.vscode.boot.index.cache;
 
 import java.io.IOException;
+import java.util.List;
 import java.util.Set;
 
 import org.springframework.ide.vscode.boot.java.beans.ConfigPropertyIndexElement;
@@ -45,6 +46,7 @@ import org.springframework.ide.vscode.boot.java.stereotypes.StereotypeDefinition
 import org.springframework.ide.vscode.boot.java.stereotypes.StereotypeMethodElement;
 import org.springframework.ide.vscode.boot.java.stereotypes.StereotypePackageElement;
 import org.springframework.ide.vscode.commons.RegisteredSubtypesTypeAdapterFactory;
+import org.springframework.ide.vscode.commons.protocol.spring.AbstractSpringIndexElement;
 import org.springframework.ide.vscode.commons.protocol.spring.AotProcessorElement;
 import org.springframework.ide.vscode.commons.protocol.spring.Bean;
 import org.springframework.ide.vscode.commons.protocol.spring.BeanMethodContainerElement;
@@ -79,8 +81,40 @@ import com.google.gson.stream.JsonWriter;
 public final class IndexGsonTypeFactories {
 
 	private static final TypeToken<Set<String>> NAME_SET = new TypeToken<Set<String>>() {};
+	private static final TypeToken<List<SpringIndexElement>> INDEX_ELEMENT_LIST = new TypeToken<List<SpringIndexElement>>() {};
 
 	private IndexGsonTypeFactories() {
+	}
+
+	/**
+	 * Reads empty lists of index elements - the children of the elements without children - as the one empty list the
+	 * elements share when the indexer creates them, {@link AbstractSpringIndexElement#NO_CHILDREN}, instead of an
+	 * empty list per element. They replace it with a list of their own when they get a child.
+	 */
+	public static TypeAdapterFactory sharedNoChildren() {
+		return new TypeAdapterFactory() {
+			@SuppressWarnings("unchecked")
+			@Override
+			public <T> TypeAdapter<T> create(Gson gson, TypeToken<T> type) {
+				if (!INDEX_ELEMENT_LIST.equals(type)) {
+					return null;
+				}
+
+				TypeAdapter<List<SpringIndexElement>> delegate = gson.getDelegateAdapter(this, INDEX_ELEMENT_LIST);
+				return (TypeAdapter<T>) new TypeAdapter<List<SpringIndexElement>>() {
+					@Override
+					public void write(JsonWriter out, List<SpringIndexElement> elements) throws IOException {
+						delegate.write(out, elements);
+					}
+
+					@Override
+					public List<SpringIndexElement> read(JsonReader in) throws IOException {
+						List<SpringIndexElement> elements = delegate.read(in);
+						return elements != null && elements.isEmpty() ? AbstractSpringIndexElement.NO_CHILDREN : elements;
+					}
+				};
+			}
+		};
 	}
 
 	/**

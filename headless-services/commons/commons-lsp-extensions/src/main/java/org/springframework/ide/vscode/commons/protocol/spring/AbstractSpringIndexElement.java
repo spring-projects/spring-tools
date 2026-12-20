@@ -1,5 +1,5 @@
 /*******************************************************************************
- * Copyright (c) 2024 Broadcom
+ * Copyright (c) 2024, 2026 Broadcom
  * All rights reserved. This program and the accompanying materials
  * are made available under the terms of the Eclipse Public License v1.0
  * which accompanies this distribution, and is available at
@@ -37,6 +37,10 @@ public abstract class AbstractSpringIndexElement implements SpringIndexElement {
 	}
 	
 	public void removeChild(SpringIndexElement doc) {
+		if (children == NO_CHILDREN) {
+			return;
+		}
+
 		boolean removed = this.children.remove(doc);
 		
 		if (removed && this.children.size() == 0) {

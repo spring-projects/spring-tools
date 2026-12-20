@@ -68,6 +68,7 @@ import org.springframework.ide.vscode.commons.protocol.spring.AnnotationMetadata
 import org.springframework.ide.vscode.commons.protocol.spring.Bean;
 import org.springframework.ide.vscode.commons.protocol.spring.DocumentElement;
 import org.springframework.ide.vscode.commons.protocol.spring.InjectionPoint;
+import org.springframework.ide.vscode.commons.protocol.spring.ProjectElement;
 import org.springframework.ide.vscode.commons.protocol.spring.SimpleSymbolElement;
 import org.springframework.ide.vscode.commons.protocol.spring.SpringIndexElement;
 import org.springframework.ide.vscode.commons.util.UriUtil;
@@ -238,6 +239,55 @@ public class IndexCacheOnDiscDeltaBasedFormatTest {
 		Bean serviceReadAgain = (Bean) cache.retrieveAll(INDEX_KEY, CachedIndexElement.class).get(0).getIndexElement().getChildren().get(0);
 		assertEquals(serviceUri, serviceReadAgain.getLocation().getUri());
 		assertNotSame(serviceUri, serviceReadAgain.getLocation().getUri());
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {"index-deltas.json", "earlier-index-deltas.json"})
+	void testReadsTheSharedEmptyListOfChildren(String deltas) throws Exception {
+		Files.writeString(cacheFile(INDEX_KEY), expected(deltas));
+		List<CachedIndexElement> elements = cache.retrieveAll(INDEX_KEY, CachedIndexElement.class);
+
+		DocumentElement serviceDocument = (DocumentElement) elements.get(0).getIndexElement();
+		Bean service = (Bean) serviceDocument.getChildren().get(0);
+		assertSame(AbstractSpringIndexElement.NO_CHILDREN, children(service));
+		assertSame(AbstractSpringIndexElement.NO_CHILDREN, children(serviceDocument.getChildren().get(1)));
+
+		Bean controller = (Bean) elements.get(1).getIndexElement().getChildren().get(0);
+		RequestMappingIndexElement mapping = (RequestMappingIndexElement) controller.getChildren().get(0);
+		assertSame(AbstractSpringIndexElement.NO_CHILDREN, children(mapping));
+		assertNotSame(AbstractSpringIndexElement.NO_CHILDREN, children(controller));
+		assertNotSame(AbstractSpringIndexElement.NO_CHILDREN, children(serviceDocument));
+
+		// nothing to remove
+		mapping.removeChild(service);
+		assertSame(AbstractSpringIndexElement.NO_CHILDREN, children(mapping));
+
+		// a child of its own
+		service.addChild(new DocumentElement(DOC_C));
+		assertEquals(1, service.getChildren().size());
+		assertTrue(children(service) instanceof java.util.ArrayList, children(service).getClass().getName());
+		assertTrue(AbstractSpringIndexElement.NO_CHILDREN.isEmpty());
+		assertSame(AbstractSpringIndexElement.NO_CHILDREN, children(mapping));
+	}
+
+	@Test
+	void testReadsProjectsThatGetOtherElementsAfterwards() throws Exception {
+		cache.store(INDEX_KEY, new String[0], List.of(new CachedIndexElement(DOC_A, new ProjectElement("formatProject"))), null, CachedIndexElement.class);
+		ProjectElement project = (ProjectElement) cache.retrieveAll(INDEX_KEY, CachedIndexElement.class).get(0).getIndexElement();
+
+		Bean other = new Bean("other", "com.example.Other", location(DOC_A, 1, 0, 1, 5), null, Set.of(), new AnnotationMetadata[0], false, "other");
+		project.removeChild(other);
+		project.addChild(other);
+		assertEquals(List.of(other), project.getChildren());
+		project.removeChild(other);
+		assertEquals(List.of(), project.getChildren());
+	}
+
+	private static List<?> children(SpringIndexElement element) throws Exception {
+		// the field: the getter wraps it
+		java.lang.reflect.Field children = AbstractSpringIndexElement.class.getDeclaredField("children");
+		children.setAccessible(true);
+		return (List<?>) children.get(element);
 	}
 
 	private static WorkspaceSymbol workspaceSymbol(SimpleSymbolElement element) throws Exception {

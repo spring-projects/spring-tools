@@ -37,9 +37,15 @@ import java.util.stream.Collectors;
 
 import org.eclipse.lsp4j.Diagnostic;
 import org.eclipse.lsp4j.DiagnosticSeverity;
+import org.eclipse.lsp4j.DocumentSymbol;
 import org.eclipse.lsp4j.Location;
 import org.eclipse.lsp4j.Position;
 import org.eclipse.lsp4j.Range;
+import org.eclipse.lsp4j.SymbolKind;
+import org.eclipse.lsp4j.SymbolTag;
+import org.eclipse.lsp4j.WorkspaceSymbol;
+import org.eclipse.lsp4j.WorkspaceSymbolLocation;
+import org.eclipse.lsp4j.jsonrpc.messages.Either;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -57,6 +63,7 @@ import org.springframework.ide.vscode.commons.protocol.spring.AnnotationMetadata
 import org.springframework.ide.vscode.commons.protocol.spring.Bean;
 import org.springframework.ide.vscode.commons.protocol.spring.DocumentElement;
 import org.springframework.ide.vscode.commons.protocol.spring.InjectionPoint;
+import org.springframework.ide.vscode.commons.protocol.spring.SimpleSymbolElement;
 import org.springframework.ide.vscode.commons.util.UriUtil;
 
 import com.google.common.collect.ImmutableMultimap;
@@ -134,6 +141,17 @@ public class IndexCacheOnDiscDeltaBasedFormatTest {
 		assertTrue(service.isTypeCompatibleWith("com.example.Api"));
 		assertFalse(service.isTypeCompatibleWith(Object.class.getName()), "an interface");
 		assertEquals(0, service.getInjectionPoints().length);
+
+		// the location of the other symbol and its data are in the snapshot written again below
+		DocumentSymbol locatedSymbol = ((SimpleSymbolElement) elements.get(0).getIndexElement().getChildren().get(1)).getDocumentSymbol();
+		assertEquals("@+ 'greetingService' (@Service) GreetingService", locatedSymbol.getName());
+		assertEquals(SymbolKind.Interface, locatedSymbol.getKind());
+		assertEquals(List.of(SymbolTag.Deprecated), locatedSymbol.getTags());
+		assertEquals(range(6, 0, 6, 20), locatedSymbol.getRange());
+
+		DocumentSymbol unlocatedSymbol = ((SimpleSymbolElement) elements.get(0).getIndexElement().getChildren().get(2)).getDocumentSymbol();
+		assertEquals("@/greeting", unlocatedSymbol.getName());
+		assertEquals(new Range(), unlocatedSymbol.getRange());
 
 		DocumentElement document = (DocumentElement) elements.get(1).getIndexElement();
 		assertEquals(DOC_A, document.getDocURI());
@@ -214,6 +232,34 @@ public class IndexCacheOnDiscDeltaBasedFormatTest {
 		assertEquals(1, elements.size());
 		assertEquals("file:///x/A.java", elements.get(0).getDocURI());
 		assertEquals("file:///x/A.java", ((DocumentElement) elements.get(0).getIndexElement()).getDocURI());
+	}
+
+	@Test
+	void testReadsIndexElementsWhoseTypeFieldDoesNotComeFirst() throws Exception {
+		cache.store(INDEX_KEY, new String[0], List.of(controllerElement(), serviceElement()), null, CachedIndexElement.class);
+		String snapshot = cacheFileContent(INDEX_KEY);
+
+		// the type field of the first bean - which has a child of its own - last instead of first, followed by the other elements as written
+		String beanType = "\"_internal_node_type\":\"" + Bean.class.getName() + "\",";
+		int bean = snapshot.indexOf(beanType);
+		int children = snapshot.indexOf(",\"children\":[", bean);
+		String moved = snapshot.substring(0, bean) + snapshot.substring(bean + beanType.length(), children + 1)
+				+ beanType + snapshot.substring(children + 1);
+		assertEquals(snapshot.length(), moved.length());
+		assertFalse(moved.equals(snapshot));
+		Files.writeString(cacheFile(INDEX_KEY), moved);
+
+		List<CachedIndexElement> elements = cache.retrieveAll(INDEX_KEY, CachedIndexElement.class);
+		assertEquals(List.of(DOC_A, DOC_B), elements.stream().map(CachedIndexElement::getDocURI).toList());
+
+		Bean controller = (Bean) elements.get(0).getIndexElement().getChildren().get(0);
+		assertEquals("greetingController", controller.getName());
+		assertEquals("/greeting", ((RequestMappingIndexElement) controller.getChildren().get(0)).getPath());
+		assertEquals("greetingService", ((Bean) elements.get(1).getIndexElement().getChildren().get(0)).getName());
+
+		// written again with the type field first: the same as before
+		cache.compactNow(INDEX_KEY, CachedIndexElement.class);
+		assertEquals(snapshot, cacheFileContent(INDEX_KEY));
 	}
 
 	@Test
@@ -501,8 +547,22 @@ public class IndexCacheOnDiscDeltaBasedFormatTest {
 		Bean bean = new Bean("greetingService", "com.example.GreetingService", location(DOC_B, 6, 0, 6, 20), null, Set.of("com.example.Api"),
 				new AnnotationMetadata[] {service}, false, "@+ 'greetingService' (@Service) GreetingService");
 
+		// workspace symbols: their location and data have type adapters of their own
+		WorkspaceSymbol locatedSymbol = new WorkspaceSymbol("@+ 'greetingService' (@Service) GreetingService", SymbolKind.Interface,
+				Either.forLeft(location(DOC_B, 6, 0, 6, 20)), "com.example");
+		locatedSymbol.setTags(List.of(SymbolTag.Deprecated));
+
+		JsonObject data = new JsonObject();
+		data.addProperty("_internal_node_type", "not the type of an index element");
+		data.add("none", JsonNull.INSTANCE);
+		data.addProperty("html", "<b> & 'b'");
+		WorkspaceSymbol unlocatedSymbol = new WorkspaceSymbol("@/greeting", SymbolKind.Method, Either.forRight(new WorkspaceSymbolLocation(DOC_B)));
+		unlocatedSymbol.setData(data);
+
 		DocumentElement document = new DocumentElement(DOC_B);
 		document.addChild(bean);
+		document.addChild(new SimpleSymbolElement(locatedSymbol));
+		document.addChild(new SimpleSymbolElement(unlocatedSymbol));
 		return new CachedIndexElement(DOC_B, document);
 	}
 

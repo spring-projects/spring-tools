@@ -45,6 +45,8 @@ import org.springframework.ide.vscode.boot.java.reconcilers.CachedDiagnostic;
 import org.springframework.ide.vscode.boot.java.utils.JavaDependencyMultimaps;
 import org.springframework.ide.vscode.boot.java.utils.QualifiedTypeName;
 import org.springframework.ide.vscode.boot.java.utils.SourceJavaFile;
+import org.springframework.ide.vscode.commons.RegisteredSubtypesJsonReader;
+import org.springframework.ide.vscode.commons.RegisteredSubtypesJsonWriter;
 import org.springframework.ide.vscode.commons.util.UriUtil;
 
 import com.google.common.collect.ImmutableMultimap;
@@ -366,7 +368,8 @@ public class IndexCacheOnDiscDeltaBased implements IndexCache {
 		try {
 			try (Writer writer = new BufferedWriter(new FileWriter(cacheFile, append)))
 			{
-				gson.toJson(new DeltaStorage<T>(delta), DeltaStorage.class, writer);
+				// the index elements straight to the stream, not via a JSON tree each
+				gson.toJson(new DeltaStorage<T>(delta), DeltaStorage.class, new RegisteredSubtypesJsonWriter(writer));
 				
 				writer.write("\n");
 			}
@@ -414,7 +417,8 @@ public class IndexCacheOnDiscDeltaBased implements IndexCache {
 		File cacheStore = new File(cacheDirectory, cacheKey.toString() + ".json");
 		if (cacheStore.exists()) {
 
-			try (JsonReader reader = new JsonReader(new BufferedReader(new FileReader(cacheStore)))) {
+			// the index elements straight from the stream, not via a JSON tree each
+			try (JsonReader reader = new RegisteredSubtypesJsonReader(new BufferedReader(new FileReader(cacheStore)))) {
 				reader.setStrictness(Strictness.LENIENT);
 				while (reader.peek() != JsonToken.END_DOCUMENT) {
 					DeltaStorage<T> delta = gson.fromJson(reader, DeltaStorage.class);
@@ -663,8 +667,9 @@ public class IndexCacheOnDiscDeltaBased implements IndexCache {
 	 *
 	 * Reads the fields in any order, but checks the types of the delta and its elements before reading the rest.
 	 * <p>
-	 * The index elements themselves are polymorphic: their type adapter factory still turns each of them into a tree of
-	 * its own.
+	 * The index elements themselves are polymorphic: their type adapter factory reads and writes them as a stream, too,
+	 * with a {@link RegisteredSubtypesJsonReader} and a {@link RegisteredSubtypesJsonWriter} - and via a JSON tree each
+	 * with other readers and writers.
 	 */
 	private static class DeltaStorageTypeAdapter extends TypeAdapter<DeltaStorage<?>> {
 

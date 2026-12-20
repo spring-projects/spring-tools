@@ -52,6 +52,12 @@ import com.google.gson.stream.JsonWriter;
  * ({@link Class#getName()}) as the label to maintain compatibility with
  * previously-written on-disk caches and LSP protocol messages.
  *
+ * <p>To find the type field, this factory reads every object of a subtype into
+ * a {@link JsonElement} tree first, and writes it via a tree, to add the type
+ * field to it. With a {@link RegisteredSubtypesJsonReader} and a
+ * {@link RegisteredSubtypesJsonWriter}, it reads and writes the objects straight
+ * from and to the stream instead - the same JSON, much faster for large inputs.
+ *
  * @param <T> the base type
  */
 public final class RegisteredSubtypesTypeAdapterFactory<T> implements TypeAdapterFactory {
@@ -117,22 +123,70 @@ public final class RegisteredSubtypesTypeAdapterFactory<T> implements TypeAdapte
 
 		return new TypeAdapter<R>() {
 
-			@SuppressWarnings("unchecked")
 			@Override
 			public R read(JsonReader in) throws IOException {
-				JsonElement jsonElement = jsonElementAdapter.read(in);
+				if (in instanceof RegisteredSubtypesJsonReader streamingReader) {
+					return readStreaming(streamingReader);
+				}
+				return readTree(jsonElementAdapter.read(in));
+			}
+
+			/**
+			 * Reads the object without a tree if the type field comes first - the way {@link #write(JsonWriter, Object)} writes it.
+			 */
+			private R readStreaming(RegisteredSubtypesJsonReader in) throws IOException {
+				in.beginObject();
+				if (!in.hasNext()) {
+					in.endObject();
+					throw missingTypeField();
+				}
+
+				String firstField = in.nextName();
+				if (!typeFieldName.equals(firstField)) {
+					// read the rest of the object into a tree, to find the type field
+					JsonObject jsonObject = new JsonObject();
+					jsonObject.add(firstField, jsonElementAdapter.read(in));
+					while (in.hasNext()) {
+						jsonObject.add(in.nextName(), jsonElementAdapter.read(in));
+					}
+					in.endObject();
+					return readTree(jsonObject);
+				}
+
+				String label = in.nextString();
+				TypeAdapter<R> delegate = delegate(label);
+
+				// the adapter of the subtype reads the remaining fields as if the object had just begun
+				in.resumeObject();
+				R result = delegate.read(in);
+				if (in.endResumedObject()) {
+					throw new JsonParseException("cannot deserialize " + baseType.getName() + " subtype named '" + label
+							+ "': its type adapter did not read a JSON object");
+				}
+				return result;
+			}
+
+			private R readTree(JsonElement jsonElement) {
 				JsonElement labelElement = jsonElement.getAsJsonObject().remove(typeFieldName);
 				if (labelElement == null) {
-					throw new JsonParseException("cannot deserialize " + baseType.getName()
-							+ ": missing type discriminator field '" + typeFieldName + "'");
+					throw missingTypeField();
 				}
-				String label = labelElement.getAsString();
+				return delegate(labelElement.getAsString()).fromJsonTree(jsonElement);
+			}
+
+			@SuppressWarnings("unchecked")
+			private TypeAdapter<R> delegate(String label) {
 				TypeAdapter<R> delegate = (TypeAdapter<R>) labelToDelegate.get(label);
 				if (delegate == null) {
 					throw new JsonParseException("cannot deserialize " + baseType.getName()
 							+ " subtype named '" + label + "'; did you forget to register a subtype?");
 				}
-				return delegate.fromJsonTree(jsonElement);
+				return delegate;
+			}
+
+			private JsonParseException missingTypeField() {
+				return new JsonParseException("cannot deserialize " + baseType.getName()
+						+ ": missing type discriminator field '" + typeFieldName + "'");
 			}
 
 			@SuppressWarnings("unchecked")
@@ -145,6 +199,24 @@ public final class RegisteredSubtypesTypeAdapterFactory<T> implements TypeAdapte
 							+ "; did you forget to register a subtype?");
 				}
 				TypeAdapter<R> delegate = (TypeAdapter<R>) subtypeToDelegate.get(srcType);
+
+				if (out instanceof RegisteredSubtypesJsonWriter streamingWriter) {
+					// the writer adds the type field as the first field of the object the adapter of the subtype writes
+					streamingWriter.beginTypedObject(typeFieldName, label);
+					boolean typeFieldPending;
+					try {
+						delegate.write(streamingWriter, value);
+					}
+					finally {
+						// after an exception, too: the type field must not end up in the next object that gets written
+						typeFieldPending = streamingWriter.endTypedObject();
+					}
+					if (typeFieldPending) {
+						throw new JsonParseException("cannot serialize " + srcType.getName() + ": it is not written as a JSON object");
+					}
+					return;
+				}
+
 				JsonObject jsonObject = delegate.toJsonTree(value).getAsJsonObject();
 				if (jsonObject.has(typeFieldName)) {
 					throw new JsonParseException("cannot serialize " + srcType.getName()

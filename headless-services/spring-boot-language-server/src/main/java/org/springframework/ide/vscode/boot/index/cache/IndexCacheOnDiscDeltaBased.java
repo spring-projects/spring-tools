@@ -26,7 +26,6 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -522,15 +521,8 @@ public class IndexCacheOnDiscDeltaBased implements IndexCache {
 				changedDeps.remove(file);
 			}
 			
-			List<T> symbols = store.getSymbols();
-			for (Iterator<T> iterator = symbols.iterator(); iterator.hasNext();) {
-				T t = iterator.next();
-				
-				if (docURIs.contains(t.getDocURI())) {
-					iterator.remove();
-				}
-				
-			}
+			// in one pass - removing the symbols one by one shifts the rest of the list for each of them
+			store.getSymbols().removeIf(symbol -> docURIs.contains(symbol.getDocURI()));
 
 			return store;
 		}
@@ -548,25 +540,23 @@ public class IndexCacheOnDiscDeltaBased implements IndexCache {
 		@Override
 		public IndexCacheStore<T> apply(IndexCacheStore<T> store) {
 			SortedMap<String, Long> deltaTimestamps = deltaStore.getTimestampedFiles();
+			if (deltaTimestamps.isEmpty()) {
+				return store;
+			}
+			
 			SortedMap<String, Long> storeTimestamps = store.getTimestampedFiles();
 			
 			Map<String, Collection<String>> deltaDependencies = deltaStore.getDependencies();
 			Map<String, Collection<String>> storeDependencies = store.getDependencies();
 			
-			List<T> deltaSymbols = deltaStore.getSymbols();
-			List<T> storeSymbols = store.getSymbols();
-			
 			Set<String> allDocURIs = new HashSet<>();
 			
-			for (Iterator<String> iterator = deltaTimestamps.keySet().iterator(); iterator.hasNext();) {
-				String file = iterator.next();
-				long timestamp = deltaTimestamps.get(file);
+			for (Map.Entry<String, Long> entry : deltaTimestamps.entrySet()) {
+				String file = entry.getKey();
 				
 				// update cache internal map of timestamps per file
-				String docURI = UriUtil.toUri(new File(file)).toASCIIString();
-				allDocURIs.add(docURI);
-					
-				storeTimestamps.put(file, timestamp);
+				allDocURIs.add(UriUtil.toUri(new File(file)).toASCIIString());
+				storeTimestamps.put(file, entry.getValue());
 
 				// update cache internal map of dependencies per file
 				Collection<String> updatedDependencies = deltaDependencies.get(file);
@@ -575,16 +565,13 @@ public class IndexCacheOnDiscDeltaBased implements IndexCache {
 				} else {
 					storeDependencies.put(file, ImmutableSet.copyOf(updatedDependencies));
 				}
-
-				// update cache internal list of cached symbols (by removing old ones and adding all new ones)
-				for (Iterator<T> symbols = storeSymbols.iterator(); symbols.hasNext();) {
-					if (allDocURIs.contains(symbols.next().getDocURI())) {
-						symbols.remove();
-					}
-				}
-				
-				storeSymbols.addAll(deltaSymbols);
 			}
+			
+			// update cache internal list of cached symbols: replace the ones of all files of this delta at once
+			// (doing this per file of the delta grows with the cube of the number of files in it)
+			List<T> storeSymbols = store.getSymbols();
+			storeSymbols.removeIf(symbol -> allDocURIs.contains(symbol.getDocURI()));
+			storeSymbols.addAll(deltaStore.getSymbols());
 			
 			return store;
 		}

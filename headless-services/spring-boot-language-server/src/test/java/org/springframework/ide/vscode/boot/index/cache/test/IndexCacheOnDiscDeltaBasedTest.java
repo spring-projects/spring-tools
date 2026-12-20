@@ -22,7 +22,10 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.attribute.FileTime;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
@@ -31,6 +34,8 @@ import org.apache.commons.lang3.tuple.Pair;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.Timeout.ThreadMode;
 import org.springframework.ide.vscode.boot.index.cache.AbstractIndexCacheable;
 import org.springframework.ide.vscode.boot.index.cache.IndexCacheKey;
 import org.springframework.ide.vscode.boot.index.cache.IndexCacheOnDiscDeltaBased;
@@ -736,6 +741,95 @@ public class IndexCacheOnDiscDeltaBasedTest {
         Multimap<SourceJavaFile, QualifiedTypeName> cachedDependencies = result.getRight();
         assertEquals(ImmutableSet.of(), ImmutableSet.copyOf(cachedDependencies.get(SourceJavaFile.of(file1.toAbsolutePath().toString()))));
         assertEquals(ImmutableSet.of(QualifiedTypeName.of("dep2")), ImmutableSet.copyOf(cachedDependencies.get(SourceJavaFile.of(file2.toAbsolutePath().toString()))));
+    }
+
+    @Test
+    @Timeout(value = 60, threadMode = ThreadMode.SEPARATE_THREAD)
+    void testUpdateOfManyFilesAtOnce() throws Exception {
+        // replaying an update delta used to take time growing with the cube of the number of files in it (minutes for a few thousand files)
+        int fileCount = 3000;
+        Path sourceDir = Files.createDirectory(tempDir.resolve("src"));
+
+        String[] files = new String[fileCount];
+        String[] docURIs = new String[fileCount];
+        long[] timestamps = new long[fileCount];
+        List<TestCacheElement> elements = new ArrayList<>();
+
+        for (int i = 0; i < fileCount; i++) {
+            Path file = Files.createFile(sourceDir.resolve("File" + i + ".java"));
+            files[i] = file.toAbsolutePath().toString();
+            docURIs[i] = UriUtil.toUri(file.toFile()).toASCIIString();
+            timestamps[i] = Files.getLastModifiedTime(file).toMillis();
+            elements.add(new TestCacheElement(docURIs[i], "element" + i, "field"));
+        }
+
+        cache.store(CACHE_KEY_VERSION_1, files, elements, null, TestCacheElement.class);
+
+        // one update of all files but the last one: new elements for all of them, dependencies for every other one
+        int updatedCount = fileCount - 1;
+        List<TestCacheElement> updatedElements = new ArrayList<>();
+        ImmutableMultimap.Builder<SourceJavaFile, QualifiedTypeName> dependencies = ImmutableMultimap.builder();
+
+        for (int i = 0; i < updatedCount; i++) {
+            updatedElements.add(new TestCacheElement(docURIs[i], "element" + i + "-updated", "method"));
+            if (i % 2 == 0) {
+                dependencies.put(SourceJavaFile.of(files[i]), QualifiedTypeName.of("dep" + i));
+            }
+        }
+
+        cache.update(CACHE_KEY_VERSION_1, Arrays.copyOf(files, updatedCount), Arrays.copyOf(timestamps, updatedCount), updatedElements,
+                dependencies.build(), TestCacheElement.class);
+
+        Pair<TestCacheElement[], Multimap<SourceJavaFile, QualifiedTypeName>> result = cache.retrieve(CACHE_KEY_VERSION_1, files, TestCacheElement.class);
+        assertNotNull(result);
+
+        Map<String, TestCacheElement> elementsByDocURI = new HashMap<>();
+        for (TestCacheElement element : result.getLeft()) {
+            assertNull(elementsByDocURI.put(element.getDocURI(), element), "more than one element for " + element.getDocURI());
+        }
+        assertEquals(fileCount, elementsByDocURI.size());
+
+        for (int i = 0; i < updatedCount; i++) {
+            assertEquals(new TestCacheElement(docURIs[i], "element" + i + "-updated", "method"), elementsByDocURI.get(docURIs[i]));
+            Set<QualifiedTypeName> expectedDependencies = i % 2 == 0 ? Set.of(QualifiedTypeName.of("dep" + i)) : Set.of();
+            assertEquals(expectedDependencies, Set.copyOf(result.getRight().get(SourceJavaFile.of(files[i]))));
+        }
+        assertEquals(elements.get(updatedCount), elementsByDocURI.get(docURIs[updatedCount]));
+    }
+
+    @Test
+    void testUpdateOfMultipleFilesAddsElementsOfOtherDocumentsOnlyOnce() throws Exception {
+        Path file1 = Files.createFile(tempDir.resolve("tempFile1"));
+        Path file2 = Files.createFile(tempDir.resolve("tempFile2"));
+        Path file3 = Files.createFile(tempDir.resolve("tempFile3"));
+
+        String[] files = {file1.toAbsolutePath().toString(), file2.toAbsolutePath().toString(), file3.toAbsolutePath().toString()};
+        String doc1URI = UriUtil.toUri(file1.toFile()).toASCIIString();
+        String doc2URI = UriUtil.toUri(file2.toFile()).toASCIIString();
+
+        cache.store(CACHE_KEY_VERSION_1, files, List.of(new TestCacheElement(doc1URI, "element1", "field"), new TestCacheElement(doc2URI, "element2", "field")),
+                null, TestCacheElement.class);
+
+        // an element with a document URI that doesn't match any of the updated files (e.g. spelled differently) - used to be added once per updated file
+        TestCacheElement updatedElement1 = new TestCacheElement(doc1URI, "element1-updated", "field");
+        TestCacheElement otherElement = new TestCacheElement("file:///somewhere/else/Other.java", "other", "field");
+
+        cache.update(CACHE_KEY_VERSION_1, files, new long[] {1000, 2000, 3000}, List.of(updatedElement1, otherElement), null, TestCacheElement.class);
+
+        List<TestCacheElement> cachedElements = cache.retrieveAll(CACHE_KEY_VERSION_1, TestCacheElement.class);
+        assertEquals(List.of(updatedElement1, otherElement), cachedElements);
+    }
+
+    @Test
+    void testUpdateWithoutFilesChangesNothing() throws Exception {
+        TestCacheElement element = new TestCacheElement("file:///somewhere/A.java", "element", "field");
+        cache.store(CACHE_KEY_VERSION_1, new String[0], List.of(element), null, TestCacheElement.class);
+
+        // the elements of a delta replace the ones of its files - without files, there is nothing to replace
+        cache.update(CACHE_KEY_VERSION_1, new String[0], new long[0], List.of(new TestCacheElement("file:///somewhere/B.java", "other", "field")),
+                null, TestCacheElement.class);
+
+        assertEquals(List.of(element), cache.retrieveAll(CACHE_KEY_VERSION_1, TestCacheElement.class));
     }
 
 }

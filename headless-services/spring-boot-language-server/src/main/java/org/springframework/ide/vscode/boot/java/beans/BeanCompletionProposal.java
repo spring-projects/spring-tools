@@ -34,7 +34,6 @@ import org.slf4j.LoggerFactory;
 import org.springframework.ide.vscode.boot.java.handlers.BootJavaCompletionEngine;
 import org.springframework.ide.vscode.boot.java.jdt.refactoring.InjectBeanConstructorRefactoring;
 import org.springframework.ide.vscode.boot.java.jdt.refactoring.JavaType;
-import org.springframework.ide.vscode.boot.java.lombok.LombokSettings;
 import org.springframework.ide.vscode.commons.java.IJavaProject;
 import org.springframework.ide.vscode.commons.languageserver.completion.DocumentEdits;
 import org.springframework.ide.vscode.commons.languageserver.completion.ICompletionProposalWithScore;
@@ -90,7 +89,7 @@ public class BeanCompletionProposal implements ICompletionProposalWithScore {
 	public CompletionItemKind getKind() {
 		return CompletionItemKind.Field;
 	}
-
+	
 	private static double computeJaroWinklerScore(CharSequence pattern, CharSequence data) {
 		return pattern.isEmpty() ? 1 / (double) Integer.MAX_VALUE : new JaroWinklerSimilarity().apply(pattern, data);
 	}
@@ -120,11 +119,11 @@ public class BeanCompletionProposal implements ICompletionProposalWithScore {
 		}
 		return prefix;
 	}
-
+	
 	private boolean isIncompleteThisFieldAccess() {
 		return node instanceof FieldAccess fa && fa.getExpression() instanceof ThisExpression;
 	}
-
+	
 	private FieldAccess getFieldAccessFromIncompleteThisAssignment(SimpleName sn) {
 		if ((node.getLength() == 0 || BootJavaCompletionEngine.$MISSING$.equals(sn.toString()))
 				&& sn.getParent() instanceof Assignment assign && assign.getLeftHandSide() instanceof FieldAccess fa
@@ -133,7 +132,7 @@ public class BeanCompletionProposal implements ICompletionProposalWithScore {
 		}
 		return null;
 	}
-
+	
 	private DocumentEdits computeEdit() {
 		DocumentEdits edits = new DocumentEdits(doc, false);
 		if (isInsideConstructor(node)) {
@@ -234,12 +233,9 @@ public class BeanCompletionProposal implements ICompletionProposalWithScore {
 
 		CompilationUnit cu = (CompilationUnit) node.getRoot();
 
-		// Get Lombok settings from the AST node to determine if Lombok generates constructors
-		LombokSettings lombokSettings = LombokSettings.get(node);
-
 		InjectBeanConstructorRefactoring refactoring = new InjectBeanConstructorRefactoring(
 				cu, source, beanType, fieldName, className,
-				!cursorInsideConstructor, project.getJavaCoreOptions(), lombokSettings);
+				!cursorInsideConstructor, project.getJavaCoreOptions());
 
 		TextEdit jdtEdit = refactoring.computeEdit();
 		if (jdtEdit == null) {

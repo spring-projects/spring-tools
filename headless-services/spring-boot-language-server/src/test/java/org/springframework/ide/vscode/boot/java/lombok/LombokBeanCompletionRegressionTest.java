@@ -73,11 +73,10 @@ public class LombokBeanCompletionRegressionTest {
 
 		directory = new File(ProjectsHarness.class.getResource("/test-projects/" + PROJECT_NAME + "/").toURI());
 
-		// Enable Lombok and bean injection completion
+		// Enable bean injection completion without configuring Lombok
 		harness.changeConfiguration(Map.of(
 					"boot-java",
 					Map.of(
-							"lombok", Map.of("on", true),
 							"java", Map.of("completions", Map.of("inject-bean", true))
 					)
 			));
@@ -118,7 +117,7 @@ public class LombokBeanCompletionRegressionTest {
 	 * - Third dependency 'someDependency' to be injected via completion
 	 *
 	 * Expected: Completion should add the 'someDependency' field and parameter.
-	 * When Lombok is enabled, the field should be added but NO explicit constructor should be created -
+	 * The field should be added but NO explicit constructor should be created -
 	 * Lombok will generate the constructor that includes the new field.
 	 */
 	@Test
@@ -410,12 +409,11 @@ public class LombokBeanCompletionRegressionTest {
 	}
 
 	/**
-	 * Positive control for ordinary bean injection in same project with Lombok enabled.
+	 * Positive control for ordinary bean injection in same project.
 	 * Distinguishes Lombok configuration problems from annotation-specific problems.
 	 */
 	@Test
-	void ordinaryBeanCompletionWithLombokEnabled() throws Exception {
-		// Use a class WITHOUT Lombok annotations - should still work with Lombok enabled
+	void ordinaryBeanCompletionWithoutLombokAnnotations() throws Exception {
 		String content = """
 					package com.example.lombok;
 
@@ -437,7 +435,7 @@ public class LombokBeanCompletionRegressionTest {
 
 		// Verify someDependency is offered
 		assertTrue(completions.stream().anyMatch(c -> "someDependency".equals(c.getLabel())),
-					"Expected 'someDependency' to be offered as a completion option when Lombok is enabled");
+					"Expected 'someDependency' to be offered as a completion option");
 
 		// Apply the completion
 		CompletionItem selectedItem = completions.stream()
@@ -470,7 +468,7 @@ public class LombokBeanCompletionRegressionTest {
 					""";
 
 		assertEquals(expected, result,
-					"Bean completion should work for ordinary beans when Lombok is enabled");
+					"Bean completion should work for ordinary beans");
 	}
 
 	/**

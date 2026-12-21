@@ -2,7 +2,7 @@ import { TextDocumentShowOptions, ThemeColor, ThemeIcon, TreeItem, TreeItemColla
 import { Location } from "vscode-languageclient";
 import { LsStereoTypedNode } from "./structure-tree-manager";
 import { describeBaseline } from "./baseline-labels";
-import { StructureChange, structureDiffUri } from "./diff-decorations";
+import { StructureChange, structureDiffUri, structureProblemUri } from "./diff-decorations";
 import * as ls from 'vscode-languageserver-protocol';
 
 const CHANGE_ICON_COLORS: Record<StructureChange, string> = {
@@ -95,6 +95,9 @@ export class StereotypedNode {
         if (change) {
             item.iconPath = new ThemeIcon(this.n.attributes.icon, new ThemeColor(CHANGE_ICON_COLORS[change]));
             item.resourceUri = structureDiffUri(change, this.nodeId);
+        } else if (problem) {
+            // no change to show: color the project's label as a warning (a description cannot be colored)
+            item.resourceUri = structureProblemUri(this.nodeId);
         }
 
         // the tooltip combines the change status (any row can have one) with which baseline the

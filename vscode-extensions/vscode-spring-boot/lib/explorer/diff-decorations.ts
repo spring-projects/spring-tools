@@ -11,6 +11,14 @@ const STRUCTURE_DIFF_SCHEME = "spring-structure-diff";
 export type StructureChange = "added" | "removed" | "modified";
 
 /**
+ * The URI to attach to a project's tree item whose Spring Modulith metadata is missing or
+ * outdated, so that {@link StructureDiffDecorationProvider} colors it as a warning.
+ */
+export function structureProblemUri(nodeId: string): Uri {
+    return Uri.parse(`${STRUCTURE_DIFF_SCHEME}:/problem/${encodeURIComponent(nodeId)}`);
+}
+
+/**
  * The URI to attach to a tree item so that {@link StructureDiffDecorationProvider} decorates it.
  * The change is part of the URI, so a node whose change state differs also has a different URI -
  * no decoration invalidation events needed.
@@ -29,6 +37,14 @@ export class StructureDiffDecorationProvider implements FileDecorationProvider {
     provideFileDecoration(uri: Uri, _token: CancellationToken): ProviderResult<FileDecoration> {
         if (uri.scheme !== STRUCTURE_DIFF_SCHEME) {
             return undefined;
+        }
+
+        if (uri.path.split("/")[1] === "problem") {
+            return {
+                badge: "!",
+                color: new ThemeColor("list.warningForeground"),
+                tooltip: "Spring Modulith metadata is missing or outdated"
+            };
         }
 
         switch (changeOf(uri)) {

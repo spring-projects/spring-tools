@@ -1,5 +1,5 @@
 /*******************************************************************************
- * Copyright (c) 2023 VMware, Inc.
+ * Copyright (c) 2023, 2026 VMware, Inc.
  * All rights reserved. This program and the accompanying materials
  * are made available under the terms of the Eclipse Public License v1.0
  * which accompanies this distribution, and is available at
@@ -11,6 +11,7 @@
 package org.springframework.tooling.jdt.ls.commons.test;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
@@ -24,6 +25,7 @@ import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 import org.springframework.ide.vscode.commons.protocol.java.JavaTypeData.JavaTypeKind;
 import org.springframework.ide.vscode.commons.protocol.java.TypeData;
+import org.springframework.ide.vscode.commons.protocol.java.TypeData.AnnotationData;
 import org.springframework.ide.vscode.commons.protocol.java.TypeData.FieldData;
 import org.springframework.ide.vscode.commons.protocol.java.TypeData.MethodData;
 import org.springframework.tooling.jdt.ls.commons.Logger;
@@ -110,6 +112,19 @@ public class JavaDataTest {
 		assertEquals("Ljava/util/List<Ljava/lang/String;>;", f.getType().getName());
 	}
 	
+	@Test public void annotationWithUnresolvedMemberValue() throws Exception {
+		IProject project = TestUtils.createTestProject("java-data", tmp);
+		// JDT reports no value (null) for the concatenated prefix expression
+		TypeData d = javaData.typeData(project.getLocationURI().toASCIIString(), "Lcom/java/data/ConcatenatedPrefixProperties;", false);
+		assertNotNull(d);
+		assertEquals(1, d.getFields().size());
+
+		assertEquals(1, d.getAnnotations().size());
+		AnnotationData annotation = d.getAnnotations().get(0);
+		assertFalse(annotation.getValuePairs().containsKey("prefix"));
+		assertEquals("false", annotation.getValuePairs().get("ignoreUnknownFields"));
+	}
+
 	@Test public void resolvedTypeForMembers() throws Exception {
 		IProject project = TestUtils.createTestProject("java-data", tmp);
 		TypeData d = javaData.typeData(project.getLocationURI().toASCIIString(), "Lcom/java/data/ExampleProperties$SomeProperties;", false);

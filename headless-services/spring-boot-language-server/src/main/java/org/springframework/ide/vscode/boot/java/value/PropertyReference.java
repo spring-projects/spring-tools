@@ -15,9 +15,12 @@ import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 
+import org.eclipse.jdt.core.dom.ASTNode;
 import org.eclipse.jdt.core.dom.Annotation;
+import org.eclipse.jdt.core.dom.Expression;
 import org.springframework.expression.ParseException;
 import org.springframework.expression.spel.SpelNode;
 import org.springframework.expression.spel.ast.CompoundExpression;
@@ -55,6 +58,8 @@ public record PropertyReference(String key, IRegion region) {
 	private static final String ENVIRONMENT = "environment";
 	private static final Set<String> ENVIRONMENT_LOOKUP_METHODS = Set.of("getProperty", "getRequiredProperty", "containsProperty");
 
+	private static final PropertyExtractor PROPERTY_EXTRACTOR = new PropertyExtractor();
+
 	private static final List<AnnotationParam> CONDITIONAL_ON_PROPERTY_NAMES = List.of(
 			AnnotationParam.of(Annotations.CONDITIONAL_ON_PROPERTY, "name"),
 			AnnotationParam.of(Annotations.CONDITIONAL_ON_PROPERTY, "value"),
@@ -68,6 +73,23 @@ public record PropertyReference(String key, IRegion region) {
 		return AnnotationParamPlaceholderExtractor.isListed(annotation)
 				|| AnnotationParamSpelExtractor.isListed(annotation)
 				|| isConditionalOnProperty(annotation);
+	}
+
+	/**
+	 * The reference at the given cursor position. Next to the key, but still in a value that is
+	 * nothing but the reference (or in the prefix that belongs to it), that is the entire value.
+	 */
+	public static Optional<PropertyReference> findAt(ASTNode node, int offset) {
+		if (!(ASTUtils.getNearestAnnotationParent(node) instanceof Annotation annotation)) {
+			return Optional.empty();
+		}
+		return findAll(annotation).stream()
+				.filter(reference -> reference.region().getStart() <= offset && offset <= reference.region().getEnd())
+				.findFirst()
+				.or(() -> Optional.ofNullable(PROPERTY_EXTRACTOR.extractPropertyKey(node)).map(key -> {
+					Expression value = ASTUtils.getAttributeValueExpressionAt(node);
+					return new PropertyReference(key, new Region(value.getStartPosition(), value.getLength()));
+				}));
 	}
 
 	public static Collection<PropertyReference> findAll(Annotation annotation) {

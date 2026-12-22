@@ -88,7 +88,7 @@ public class ValueDefinitionProviderTest {
 
 		LocationLink expectedLocation = new LocationLink(propertiesFilePath.toUri().toASCIIString(),
 				new Range(new Position(0, 0), new Position(0, 11)), new Range(new Position(0, 10), new Position(0, 11)),
-				new Range(new Position(6, 8), new Position(6, 22)));
+				new Range(new Position(6, 11), new Position(6, 20)));
 
 		editor.assertDefinitionLinkTargets("some.prop", List.of(expectedLocation));
 	}
@@ -125,10 +125,10 @@ public class ValueDefinitionProviderTest {
 					private String value1;
 				}""");
 
-		// the origin range covers the whole concatenated expression
+		// the origin range covers the key across the concatenated strings
 		LocationLink expectedLocation = new LocationLink(propertiesFilePath.toUri().toASCIIString(),
 				new Range(new Position(0, 0), new Position(0, 11)), new Range(new Position(0, 10), new Position(0, 11)),
-				new Range(new Position(6, 8), new Position(6, 27)));
+				new Range(new Position(6, 11), new Position(6, 25)));
 
 		editor.assertDefinitionLinkTargets("prop}", List.of(expectedLocation));
 	}
@@ -152,7 +152,7 @@ public class ValueDefinitionProviderTest {
 
 		LocationLink expectedLocation = new LocationLink(yamlFilePath.toUri().toASCIIString(),
 				new Range(new Position(1, 2), new Position(1, 9)), new Range(new Position(1, 8), new Position(1, 9)),
-				new Range(new Position(6, 8), new Position(6, 22)));
+				new Range(new Position(6, 11), new Position(6, 20)));
 
 		editor.assertDefinitionLinkTargets("some.prop", List.of(expectedLocation));
 	}
@@ -177,10 +177,10 @@ public class ValueDefinitionProviderTest {
 
 		LocationLink expectedPropsLocation = new LocationLink(propertiesFilePath.toUri().toASCIIString(),
 				new Range(new Position(0, 0), new Position(0, 11)), new Range(new Position(0, 10), new Position(0, 11)),
-				new Range(new Position(6, 8), new Position(6, 22)));
+				new Range(new Position(6, 11), new Position(6, 20)));
 		LocationLink expectedYamlLocation = new LocationLink(yamlFilePath.toUri().toASCIIString(),
 				new Range(new Position(1, 2), new Position(1, 9)), new Range(new Position(1, 8), new Position(1, 9)),
-				new Range(new Position(6, 8), new Position(6, 22)));
+				new Range(new Position(6, 11), new Position(6, 20)));
 		
 		editor.assertDefinitionLinkTargets("some.prop", List.of(expectedYamlLocation, expectedPropsLocation));
 
@@ -202,7 +202,7 @@ public class ValueDefinitionProviderTest {
 
 		LocationLink expectedLocation = new LocationLink(propertiesFilePath.toUri().toASCIIString(),
 				new Range(new Position(0, 0), new Position(0, 11)), new Range(new Position(0, 10), new Position(0, 11)),
-				new Range(new Position(4, 23), new Position(4, 34)));
+				new Range(new Position(4, 24), new Position(4, 33)));
 
 		editor.assertDefinitionLinkTargets("some.prop", List.of(expectedLocation));
 	}
@@ -223,7 +223,7 @@ public class ValueDefinitionProviderTest {
 
 		LocationLink expectedLocation = new LocationLink(propertiesFilePath.toUri().toASCIIString(),
 				new Range(new Position(0, 0), new Position(0, 11)), new Range(new Position(0, 10), new Position(0, 11)),
-				new Range(new Position(4, 31), new Position(4, 42)));
+				new Range(new Position(4, 32), new Position(4, 41)));
 
 		editor.assertDefinitionLinkTargets("some.prop", List.of(expectedLocation));
 	}
@@ -244,7 +244,7 @@ public class ValueDefinitionProviderTest {
 
 		LocationLink expectedLocation = new LocationLink(propertiesFilePath.toUri().toASCIIString(),
 				new Range(new Position(0, 0), new Position(0, 11)), new Range(new Position(0, 10), new Position(0, 11)),
-				new Range(new Position(4, 47), new Position(4, 53)));
+				new Range(new Position(4, 48), new Position(4, 52)));
 
 		editor.assertDefinitionLinkTargets("prop", List.of(expectedLocation));
 	}
@@ -329,9 +329,85 @@ public class ValueDefinitionProviderTest {
 
 		LocationLink expectedLocation = new LocationLink(propertiesFilePath.toUri().toASCIIString(),
 				new Range(new Position(0, 0), new Position(0, 11)), new Range(new Position(0, 10), new Position(0, 11)),
-				new Range(new Position(6, 8), new Position(6, 22)));
+				new Range(new Position(6, 11), new Position(6, 20)));
 
 		editor.assertDefinitionLinkTargets("some.prop", List.of(expectedLocation));
+	}
+
+	/** checks that the definition of some.prop is found, the origin being the text at the cursor position */
+	private void assertDefinitionOfSomeProp(String annotation, String origin) throws Exception {
+		Path propertiesFilePath = projectFile("src/main/resources/application.properties", "some.prop=5\nother.prop=6");
+		String line = "\t" + annotation;
+		Editor editor = harness.newEditor(LanguageId.JAVA, """
+				package org.test;
+
+				public class TestPropertyDefinition {
+
+				%s
+					public void method() {}
+				}""".formatted(line));
+
+		int start = line.indexOf(origin);
+		LocationLink expectedLocation = new LocationLink(propertiesFilePath.toUri().toASCIIString(),
+				new Range(new Position(0, 0), new Position(0, 11)), new Range(new Position(0, 10), new Position(0, 11)),
+				new Range(new Position(4, start), new Position(4, start + origin.length())));
+
+		editor.assertDefinitionLinkTargets(origin, List.of(expectedLocation));
+	}
+
+	@Test
+	void placeholderWithDefaultValue() throws Exception {
+		assertDefinitionOfSomeProp("@org.springframework.beans.factory.annotation.Value(\"${some.prop:default}\")", "some.prop");
+	}
+
+	@Test
+	void placeholdersWithinValue() throws Exception {
+		assertDefinitionOfSomeProp("@org.springframework.beans.factory.annotation.Value(\"https://${other.prop}:${some.prop}/\")", "some.prop");
+	}
+
+	@Test
+	void nestedPlaceholder() throws Exception {
+		assertDefinitionOfSomeProp("@org.springframework.beans.factory.annotation.Value(\"${other.prop:${some.prop}}\")", "some.prop");
+	}
+
+	@Test
+	void placeholderWithinClasspathResource() throws Exception {
+		assertDefinitionOfSomeProp("@org.springframework.beans.factory.annotation.Value(\"classpath:${some.prop}.md\")", "some.prop");
+	}
+
+	@Test
+	void placeholderInSpelExpression() throws Exception {
+		assertDefinitionOfSomeProp("@org.springframework.beans.factory.annotation.Value(\"#{'${some.prop}' == '${other.prop}'}\")", "some.prop");
+	}
+
+	@Test
+	void environmentLookupInSpelExpression() throws Exception {
+		assertDefinitionOfSomeProp("@org.springframework.beans.factory.annotation.Value(\"#{environment['some.prop']}\")", "some.prop");
+	}
+
+	@Test
+	void otherAnnotation() throws Exception {
+		assertDefinitionOfSomeProp("@org.springframework.scheduling.annotation.Scheduled(cron = \"${some.prop}\")", "some.prop");
+	}
+
+	@Test
+	void multipleNames_ConditionOnPropertyAnnotation() throws Exception {
+		assertDefinitionOfSomeProp("@org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(name = {\"other.prop\", \"some.prop\"})", "some.prop");
+	}
+
+	@Test
+	void noDefinitionNextToPropertyKeyInSpelExpression() throws Exception {
+		projectFile("src/main/resources/application.properties", "some.prop=5");
+		Editor editor = harness.newEditor(LanguageId.JAVA, """
+				package org.test;
+
+				public class TestPropertyDefinition {
+
+					@org.springframework.beans.factory.annotation.Value("#{'${some.prop}' == 'text'}")
+					private String value1;
+				}""");
+
+		editor.assertDefinitionLinkTargets("text", List.of());
 	}
 
 }

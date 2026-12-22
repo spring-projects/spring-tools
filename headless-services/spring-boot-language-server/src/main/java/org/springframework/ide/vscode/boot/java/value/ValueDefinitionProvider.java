@@ -44,12 +44,10 @@ import com.google.common.collect.ImmutableList.Builder;
 public class ValueDefinitionProvider implements IJavaLocationLinksProvider {
 	
 	private static final Logger log = LoggerFactory.getLogger(ValueDefinitionProvider.class);
-	private final PropertyExtractor propertyExtractor;
 	
 	private final BootJavaConfig config;
 
 	public ValueDefinitionProvider(BootJavaConfig config) {
-		this.propertyExtractor = new PropertyExtractor();
 		this.config = config;
 	}
 	
@@ -57,53 +55,37 @@ public class ValueDefinitionProvider implements IJavaLocationLinksProvider {
 	public List<LocationLink> getLocationLinks(CancelChecker cancelToken, IJavaProject project,
 			TextDocumentIdentifier docId, CompilationUnit cu, ASTNode n, int offset) {
 
+		// both kinds of navigation can be turned off separately
+		Optional<PropertyReference> propertyReference = PropertyReference.findAt(n, offset);
+		if (propertyReference.isPresent()) {
+			return config.isFeatureEnabled(FeatureFlag.PROPERTY_KEY_NAVIGATION)
+					? getDefinitionForProperty(project, cu, propertyReference.get())
+					: Collections.emptyList();
+		}
+
 		Expression valueNode = ASTUtils.getValueExpressionAt(n);
-		if (valueNode != null) {
-			String value = ASTUtils.getExpressionValueAsString(valueNode);
-			if (value != null) {
-				// both kinds of navigation can be turned off separately
-				if (value.startsWith("classpath")) {
-					return config.isFeatureEnabled(FeatureFlag.CLASSPATH_RESOURCE_NAVIGATION)
-							? getDefinitionForClasspathResource(project, cu, valueNode, value)
-							: Collections.emptyList();
-				}
-				else {
-					return config.isFeatureEnabled(FeatureFlag.PROPERTY_KEY_NAVIGATION)
-							? getDefinitionForProperty(project, cu, valueNode)
-							: Collections.emptyList();
-				}
-			}
+		String value = ASTUtils.getExpressionValueAsString(valueNode);
+		if (value != null && value.startsWith("classpath") && config.isFeatureEnabled(FeatureFlag.CLASSPATH_RESOURCE_NAVIGATION)) {
+			return getDefinitionForClasspathResource(project, cu, valueNode, value);
 		}
 		return Collections.emptyList();
 	}
-	
-	private List<LocationLink> getDefinitionForProperty(IJavaProject project, CompilationUnit cu, Expression valueNode) {
-		String propertyKey = propertyExtractor.extractPropertyKey(valueNode);
-		
-		if (propertyKey != null) {
-			Builder<LocationLink> builder = ImmutableList.builder();
-			Map<Location, Range> targetRanges = new HashMap<>();
 
-			Position startPosition = new Position(cu.getLineNumber(valueNode.getStartPosition()) - 1,
-					cu.getColumnNumber(valueNode.getStartPosition()));
-			Position endPosition = new Position(
-					cu.getLineNumber(valueNode.getStartPosition() + valueNode.getLength()) - 1,
-					cu.getColumnNumber(valueNode.getStartPosition() + valueNode.getLength()));
-			Range originRange = new Range(startPosition, endPosition);
-			
+	private List<LocationLink> getDefinitionForProperty(IJavaProject project, CompilationUnit cu, PropertyReference reference) {
+		Builder<LocationLink> builder = ImmutableList.builder();
+		Map<Location, Range> targetRanges = new HashMap<>();
+		Range originRange = toRange(cu, reference.region().getStart(), reference.region().getLength());
 
-			for (Location location : findValueReferences(project, propertyKey, targetRanges)) {
-				LocationLink ll = new LocationLink();
-				ll.setTargetUri(location.getUri());
-				ll.setTargetSelectionRange(location.getRange());
-				ll.setTargetRange(targetRanges.get(location));
-				ll.setOriginSelectionRange(originRange);
-				builder.add(ll);
-			}
-			return builder.build();
+		for (Location location : findValueReferences(project, reference.key(), targetRanges)) {
+			builder.add(new LocationLink(location.getUri(), targetRanges.get(location), location.getRange(), originRange));
 		}
-		
-		return Collections.emptyList();
+		return builder.build();
+	}
+
+	private static Range toRange(CompilationUnit cu, int start, int length) {
+		int end = start + length;
+		return new Range(new Position(cu.getLineNumber(start) - 1, cu.getColumnNumber(start)),
+				new Position(cu.getLineNumber(end) - 1, cu.getColumnNumber(end)));
 	}
 
 	private List<Location> findValueReferences(IJavaProject project, String propertyKey, Map<Location, Range> targetRanges) {
@@ -181,12 +163,7 @@ public class ValueDefinitionProvider implements IJavaLocationLinksProvider {
 		for (Path resource : findResources(project, literalValue)) {
 			String uri = resource.toUri().toASCIIString();
 			
-			Position startPosition = new Position(cu.getLineNumber(valueNode.getStartPosition()) - 1,
-					cu.getColumnNumber(valueNode.getStartPosition()));
-			Position endPosition = new Position(
-					cu.getLineNumber(valueNode.getStartPosition() + valueNode.getLength()) - 1,
-					cu.getColumnNumber(valueNode.getStartPosition() + valueNode.getLength()));
-			Range nodeRange = new Range(startPosition, endPosition);
+			Range nodeRange = toRange(cu, valueNode.getStartPosition(), valueNode.getLength());
 
 			LocationLink locationLink = new LocationLink(uri,
 					new Range(new Position(0, 0), new Position(0, 0)), new Range(new Position(0, 0), new Position(0, 0)),

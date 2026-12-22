@@ -41,7 +41,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ide.vscode.boot.index.SpringMetamodelIndex;
 import org.springframework.ide.vscode.boot.java.handlers.ReferenceProvider;
-import org.springframework.ide.vscode.boot.java.utils.ASTUtils;
 import org.springframework.ide.vscode.boot.properties.BootPropertiesLanguageServerComponents;
 import org.springframework.ide.vscode.commons.java.IClasspathUtil;
 import org.springframework.ide.vscode.commons.java.IJavaProject;
@@ -68,13 +67,11 @@ public class ValuePropertyReferencesProvider implements ReferenceProvider {
 	private static final Logger log = LoggerFactory.getLogger(ValuePropertyReferencesProvider.class);
 
 	private final JavaProjectFinder projectFinder;
-	private final PropertyExtractor propertyExtractor;
 	private final SpringMetamodelIndex springIndex;
 
 	public ValuePropertyReferencesProvider(JavaProjectFinder projectFinder, SpringMetamodelIndex springIndex) {
 		this.projectFinder = projectFinder;
 		this.springIndex = springIndex;
-		this.propertyExtractor = new PropertyExtractor();
 	}
 
 	@Override
@@ -88,11 +85,9 @@ public class ValuePropertyReferencesProvider implements ReferenceProvider {
 		cancelToken.checkCanceled();
 
 		try {
-			if (ASTUtils.getNearestAnnotationParent(node) instanceof Annotation annotation) {
-				String propertyKey = findPropertyKeyAt(annotation, node, offset);
-				if (propertyKey != null) {
-					return findReferencesToPropertyKey(propertyKey);
-				}
+			Optional<PropertyReference> reference = PropertyReference.findAt(node, offset);
+			if (reference.isPresent()) {
+				return findReferencesToPropertyKey(reference.get().key());
 			}
 		}
 		catch (Exception e) {
@@ -100,15 +95,6 @@ public class ValuePropertyReferencesProvider implements ReferenceProvider {
 		}
 
 		return null;
-	}
-
-	private String findPropertyKeyAt(Annotation annotation, ASTNode node, int offset) {
-		return PropertyReference.findAll(annotation).stream()
-				.filter(reference -> reference.region().getStart() <= offset && offset <= reference.region().getEnd())
-				.map(PropertyReference::key)
-				.findFirst()
-				// next to the key, but still in the value or in the prefix that belongs to it
-				.orElseGet(() -> propertyExtractor.extractPropertyKey(node));
 	}
 
 	public List<? extends Location> findReferencesToPropertyKey(String propertyKey) {

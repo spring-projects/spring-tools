@@ -10,6 +10,8 @@
  *******************************************************************************/
 package org.springframework.ide.vscode.boot.java.requestmapping;
 
+import java.net.URI;
+import java.net.URISyntaxException;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -54,7 +56,7 @@ public class LiveAppURLSymbolProvider {
 						VersionedPaths versionedPaths = new VersionedPaths(rm, live, List.of());
 						for (String path : versionedPaths.getSplitPath()) {
 							String url = UrlUtil.createUrl(urlScheme, host, port, versionedPaths.getVersionedPath(path), contextPath);
-							result.add(new WorkspaceSymbol(url, SymbolKind.Method, Either.forLeft(new Location(url, new Range(new Position(0, 0), new Position(0, 1))))));
+							result.add(new WorkspaceSymbol(url, SymbolKind.Method, Either.forLeft(new Location(toUri(urlScheme, url), new Range(new Position(0, 0), new Position(0, 1))))));
 						}
 					}
 				}
@@ -67,6 +69,12 @@ public class LiveAppURLSymbolProvider {
 		}
 
 		return result;
+	}
+
+	private static String toUri(String urlScheme, String url) throws URISyntaxException {
+		int authorityStart = urlScheme.length() + "://".length();
+		int pathStart = url.indexOf('/', authorityStart);
+		return new URI(urlScheme, url.substring(authorityStart, pathStart), url.substring(pathStart), null, null).toASCIIString();
 	}
 
 }

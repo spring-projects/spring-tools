@@ -1,5 +1,5 @@
 /*******************************************************************************
- * Copyright (c) 2023 VMware, Inc.
+ * Copyright (c) 2023, 2026 VMware, Inc.
  * All rights reserved. This program and the accompanying materials
  * are made available under the terms of the Eclipse Public License v1.0
  * which accompanies this distribution, and is available at
@@ -14,7 +14,11 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
+import java.io.File;
+import java.net.URI;
+
 import org.eclipse.core.resources.IProject;
+import org.eclipse.core.resources.ResourcesPlugin;
 import org.eclipse.jdt.core.IJavaElement;
 import org.eclipse.jdt.core.ILocalVariable;
 import org.eclipse.jdt.ui.JavaElementLabels;
@@ -28,6 +32,7 @@ import org.springframework.ide.vscode.commons.protocol.java.TypeData.FieldData;
 import org.springframework.ide.vscode.commons.protocol.java.TypeData.MethodData;
 import org.springframework.tooling.jdt.ls.commons.Logger;
 import org.springframework.tooling.jdt.ls.commons.java.JavaData;
+import org.springframework.tooling.jdt.ls.commons.resources.ResourceUtils;
 
 public class JavaDataTest {
 	
@@ -90,6 +95,29 @@ public class JavaDataTest {
 		assertEquals("Ljava/util/List<Ljava/lang/String;>;", f.getType().getName());
 	}
 	
+	@Test public void typeInProjectWithNonAsciiCharactersInPath() throws Exception {
+		assertTypeFoundInProjectAt("\u9879\u76ee"); // Chinese
+		assertTypeFoundInProjectAt("caf\u00e9");
+		assertTypeFoundInProjectAt("with space \u00e9");
+	}
+
+	private void assertTypeFoundInProjectAt(String folderName) throws Exception {
+		IProject project = TestUtils.createTestProject("java-data", new File(tmp.newFolder(folderName), "java-data"));
+
+		// the language server sends URIs with the non-ASCII characters percent-encoded
+		String projectUri = project.getLocationURI().toASCIIString();
+		assertTrue(projectUri, projectUri.contains("%"));
+
+		assertEquals(project, ResourceUtils.getProject(URI.create(projectUri)));
+		assertNotNull(projectUri, javaData.typeData(projectUri, "Lcom/java/data/SimplePojo;", false));
+
+		URI fileUri = URI.create(project.getFile("pom.xml").getLocationURI().toASCIIString());
+		assertEquals(1, ResourcesPlugin.getWorkspace().getRoot()
+				.findFilesForLocationURI(ResourceUtils.toWorkspaceLocationUri(fileUri)).length);
+
+		TestUtils.deleteAllProjects();
+	}
+
 	@Test public void recordData() throws Exception {
 		IProject project = TestUtils.createTestProject("java-data", tmp);
 		TypeData d = javaData.typeData(project.getLocationURI().toASCIIString(), "Lcom/java/data/UserPropertiesRecord;", false);

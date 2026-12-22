@@ -1,5 +1,5 @@
 /*******************************************************************************
- * Copyright (c) 2018, 2024 Pivotal, Inc.
+ * Copyright (c) 2018, 2026 Pivotal, Inc.
  * All rights reserved. This program and the accompanying materials
  * are made available under the terms of the Eclipse Public License v1.0
  * which accompanies this distribution, and is available at
@@ -48,7 +48,7 @@ public final class ResourceUtils {
 	 * @throws Exception if unable to resolve Java project from given resource URI
 	 */
 	public static IProject getProject(URI resourceUri) throws Exception {
-		IContainer[] containers = ResourcesPlugin.getWorkspace().getRoot().findContainersForLocationURI(resourceUri);
+		IContainer[] containers = ResourcesPlugin.getWorkspace().getRoot().findContainersForLocationURI(toWorkspaceLocationUri(resourceUri));
 		if (containers.length > 0) {
 //			log("containers.length=" + containers.length);
 			Optional<IContainer> shortest = Arrays.stream(containers)
@@ -66,6 +66,27 @@ public final class ResourceUtils {
 		throw new Exception("Resolve classpath: unable to resolve a project from : " + resourceUri);
 	}
 	
+	/**
+	 * Converts a file URI into the form the Eclipse workspace uses for the locations of its resources.
+	 * <p>
+	 * URIs exchanged with the language server have their non-ASCII characters percent-encoded (see
+	 * {@link URI#toASCIIString()}), while the workspace keeps those characters as they are. The workspace
+	 * compares the raw URIs, so an encoded one never matches a resource with such characters in its path.
+	 * 
+	 * @param uri URI of a resource, possibly percent-encoded
+	 * @return URI to look up resources in the workspace with, the given URI if it doesn't denote a local file
+	 */
+	public static URI toWorkspaceLocationUri(URI uri) {
+		if ("file".equalsIgnoreCase(uri.getScheme())) {
+			try {
+				return new File(uri).toURI();
+			} catch (IllegalArgumentException e) {
+				// not a plain file URI, use it as is
+			}
+		}
+		return uri;
+	}
+
 	public static Collection<IJavaProject> allJavaProjects() {
 		IProject[] projects = ResourcesPlugin.getWorkspace().getRoot().getProjects();
 		ArrayList<IJavaProject> javaProjects = new ArrayList<>(projects.length);

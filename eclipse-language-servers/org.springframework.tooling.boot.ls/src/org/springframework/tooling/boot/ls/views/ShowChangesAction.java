@@ -29,6 +29,7 @@ import org.eclipse.ui.PlatformUI;
 import org.eclipse.ui.commands.ICommandService;
 import org.eclipse.ui.handlers.IHandlerService;
 import org.springframework.tooling.boot.ls.BootLanguageServerPlugin;
+import org.springframework.tooling.jdt.ls.commons.resources.ResourceUtils;
 
 /**
  * Shows what changed in the source of a node that changed since the baseline, by comparing the
@@ -95,7 +96,8 @@ class ShowChangesAction extends Action {
 
 	private static IFile findFile(Location location) {
 		try {
-			IFile[] files = ResourcesPlugin.getWorkspace().getRoot().findFilesForLocationURI(URI.create(location.getUri()));
+			URI uri = ResourceUtils.toWorkspaceLocationUri(URI.create(location.getUri()));
+			IFile[] files = ResourcesPlugin.getWorkspace().getRoot().findFilesForLocationURI(uri);
 			return files.length > 0 ? files[0] : null;
 		} catch (IllegalArgumentException e) {
 			return null;

@@ -85,6 +85,7 @@ import org.springframework.ide.vscode.boot.java.reconcilers.JdtReconciler;
 import org.springframework.ide.vscode.boot.java.spel.SpelDefinitionProvider;
 import org.springframework.ide.vscode.boot.java.stereotypes.StereotypeCatalogRegistry;
 import org.springframework.ide.vscode.boot.java.utils.CompilationUnitCache;
+import org.springframework.ide.vscode.boot.java.value.PropertyReferenceIndexer;
 import org.springframework.ide.vscode.boot.java.value.ValueDefinitionProvider;
 import org.springframework.ide.vscode.boot.jdt.ls.JavaProjectsService;
 import org.springframework.ide.vscode.boot.jdt.ls.JdtLsProjectCache;
@@ -178,6 +179,11 @@ public class BootLanguageServerBootApp {
 	@Bean
 	SpringMetamodelIndex springMetamodelIndex() {
 		return new SpringMetamodelIndex();
+	}
+
+	@Bean
+	PropertyReferenceIndexer propertyReferenceIndexer() {
+		return new PropertyReferenceIndexer();
 	}
 
 	@Bean

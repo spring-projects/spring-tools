@@ -311,8 +311,6 @@ public class BootJavaLanguageServerComponents implements LanguageServerComponent
 		
 		Map<String, ReferenceProvider> specificProviders = new HashMap<>();
 
-		specificProviders.put(Annotations.VALUE, onlyWhen(config, FeatureFlag.PROPERTY_KEY_NAVIGATION, new ValuePropertyReferencesProvider(projectFinder, index)));
-		specificProviders.put(Annotations.CONDITIONAL_ON_PROPERTY, onlyWhen(config, FeatureFlag.PROPERTY_KEY_NAVIGATION, new ValuePropertyReferencesProvider(projectFinder, index)));
 		specificProviders.put(Annotations.QUALIFIER, onlyWhen(config, FeatureFlag.BEAN_NAME_NAVIGATION, new QualifierReferencesProvider(index)));
 		specificProviders.put(Annotations.NAMED_JAKARTA, onlyWhen(config, FeatureFlag.BEAN_NAME_NAVIGATION, new NamedReferencesProvider(index)));
 		specificProviders.put(Annotations.NAMED_JAVAX, onlyWhen(config, FeatureFlag.BEAN_NAME_NAVIGATION, new NamedReferencesProvider(index)));
@@ -320,6 +318,8 @@ public class BootJavaLanguageServerComponents implements LanguageServerComponent
 		
 		List<ReferenceProvider> unspecificProviders = new ArrayList<>();
 		unspecificProviders.add(onlyWhen(config, FeatureFlag.EVENT_NAVIGATION, new EventReferenceProvider(index)));
+		// many different annotations refer to property keys, so this isn't bound to specific ones
+		unspecificProviders.add(onlyWhen(config, FeatureFlag.PROPERTY_KEY_NAVIGATION, new ValuePropertyReferencesProvider(projectFinder, index)));
 
 		return new BootJavaReferencesHandler(this, cuCache, projectFinder, specificProviders, unspecificProviders);
 	}

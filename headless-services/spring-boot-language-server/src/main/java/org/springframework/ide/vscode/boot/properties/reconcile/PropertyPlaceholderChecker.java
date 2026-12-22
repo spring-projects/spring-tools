@@ -147,7 +147,7 @@ public class PropertyPlaceholderChecker {
 	}
 
 	/** Index of the matching '}', skipping nested braces, or -1 if unclosed. */
-	private int findClosingBrace(String text, int bodyStart) {
+	public static int findClosingBrace(String text, int bodyStart) {
 		int depth = 1;
 		for (int i = bodyStart; i < text.length(); i++) {
 			char c = text.charAt(i);

@@ -19,7 +19,6 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Optional;
 import java.util.stream.Collectors;
-import java.util.stream.Stream;
 
 import org.antlr.v4.runtime.CharStreams;
 import org.antlr.v4.runtime.CommonTokenStream;
@@ -34,10 +33,8 @@ import org.eclipse.jdt.core.dom.CompilationUnit;
 import org.eclipse.jdt.core.dom.EnumDeclaration;
 import org.eclipse.jdt.core.dom.ITypeBinding;
 import org.eclipse.jdt.core.dom.MethodDeclaration;
-import org.eclipse.jdt.core.dom.NormalAnnotation;
 import org.eclipse.jdt.core.dom.RecordDeclaration;
 import org.eclipse.jdt.core.dom.SimpleName;
-import org.eclipse.jdt.core.dom.SingleMemberAnnotation;
 import org.eclipse.jdt.core.dom.StringLiteral;
 import org.eclipse.jdt.core.dom.TextBlock;
 import org.eclipse.jdt.core.dom.TypeDeclaration;
@@ -114,13 +111,7 @@ public class SpelDefinitionProvider implements IJavaLocationLinksProvider {
 
 	private List<LocationLink> getLocationLinks(IJavaProject project, int offset, Annotation a) {
 		List<LocationLink> locationLink = new ArrayList<>();
-		Arrays.stream(spelExtractors).flatMap(e -> {
-			if (a instanceof SingleMemberAnnotation singleMember)
-				return e.getSpelRegions(singleMember).stream();
-			else if (a instanceof NormalAnnotation normal)
-				return e.getSpelRegions(normal).stream();
-			return Stream.<EmbeddedLanguageSnippet>empty();
-		})
+		Arrays.stream(spelExtractors).flatMap(e -> e.getSpelRegions(a).stream())
 		.filter(snippet -> {
 			IRegion snippetRegion = snippet.getTotalRange();
 			return snippetRegion.getStart() <= (offset) && (offset) <= snippetRegion.getEnd();

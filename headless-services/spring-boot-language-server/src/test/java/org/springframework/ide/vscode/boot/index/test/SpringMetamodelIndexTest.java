@@ -12,6 +12,7 @@ package org.springframework.ide.vscode.boot.index.test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -29,6 +30,7 @@ import org.eclipse.lsp4j.Range;
 import org.junit.jupiter.api.Test;
 import org.springframework.ide.vscode.boot.index.SpringMetamodelIndex;
 import org.springframework.ide.vscode.boot.index.cache.IndexGsonTypeFactories;
+import org.springframework.ide.vscode.boot.java.value.PropertyReferenceIndexElement;
 import org.springframework.ide.vscode.commons.protocol.spring.AbstractSpringIndexElement;
 import org.springframework.ide.vscode.commons.protocol.spring.AnnotationAttributeValue;
 import org.springframework.ide.vscode.commons.protocol.spring.AnnotationMetadata;
@@ -298,6 +300,17 @@ public class SpringMetamodelIndexTest {
 		assertEquals(0, points[1].getAnnotations().length);
 	}
 	
+	@Test
+	void testSerializeDeserializePropertyReference() {
+		Gson gson = createProductionGson();
+		String serialized = gson.toJson(new PropertyReferenceIndexElement("my.prop", locationForDoc1), SpringIndexElement.class);
+		SpringIndexElement deserialized = gson.fromJson(serialized, SpringIndexElement.class);
+
+		PropertyReferenceIndexElement reference = assertInstanceOf(PropertyReferenceIndexElement.class, deserialized);
+		assertEquals("my.prop", reference.getPropertyKey());
+		assertEquals(locationForDoc1, reference.getLocation());
+	}
+
 	@Test
 	void testEmptyInjectionPointsOptimizationWithSerializeDeserializeBeans() {
 		Bean bean1 = new Bean("beanName1", "beanType", locationForDoc1, emptyInjectionPoints, emptySupertypes, emptyAnnotations, false, "symbolLabel");

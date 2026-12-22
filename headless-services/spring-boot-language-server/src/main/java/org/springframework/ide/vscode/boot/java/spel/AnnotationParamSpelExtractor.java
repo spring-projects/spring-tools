@@ -11,21 +11,17 @@
 package org.springframework.ide.vscode.boot.java.spel;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 import org.eclipse.jdt.core.dom.Annotation;
-import org.eclipse.jdt.core.dom.ArrayInitializer;
-import org.eclipse.jdt.core.dom.Expression;
-import org.eclipse.jdt.core.dom.MemberValuePair;
-import org.eclipse.jdt.core.dom.NormalAnnotation;
-import org.eclipse.jdt.core.dom.SingleMemberAnnotation;
 import org.springframework.ide.vscode.boot.java.Annotations;
-import org.springframework.ide.vscode.boot.java.annotations.AnnotationHierarchies;
-import org.springframework.ide.vscode.boot.java.embedded.lang.EmbeddedLangAstUtils;
+import org.springframework.ide.vscode.boot.java.embedded.lang.AnnotationParam;
 import org.springframework.ide.vscode.boot.java.embedded.lang.EmbeddedLanguageSnippet;
 import org.springframework.ide.vscode.boot.java.embedded.lang.EmbeddedLanguageSnippetWithPrefixAndSuffix;
-import org.springframework.ide.vscode.commons.java.JavaUtils;
 
 /**
  * Knows about the annotation attributes that carry SpEL expressions and extracts
@@ -81,6 +77,10 @@ public final class AnnotationParamSpelExtractor {
 	private static final String TEMPLATE_SUFFIX = "}";
 
 	public final static AnnotationParamSpelExtractor[] SPEL_EXTRACTORS = createSpelExtractors();
+
+	private static final Set<String> ANNOTATION_BINDING_KEYS = Arrays.stream(SPEL_EXTRACTORS)
+			.map(e -> e.param.annotationBindingKey())
+			.collect(Collectors.toUnmodifiableSet());
 
 	private static AnnotationParamSpelExtractor[] createSpelExtractors() {
 		List<AnnotationParamSpelExtractor> extractors = new ArrayList<>();
@@ -186,79 +186,40 @@ public final class AnnotationParamSpelExtractor {
 
 	public record PrefixSuffix(String prefix, String suffix) {}
 
-	private final String annotationBindingKey;
-	private final String paramName;
-
+	private final AnnotationParam param;
 	private final List<PrefixSuffix> prefixSuffixes;
 
 	private AnnotationParamSpelExtractor(String annotationType, String paramName, List<PrefixSuffix> prefixSuffixes) {
-		this.annotationBindingKey = JavaUtils.typeFqNameToBindingKey(annotationType);
-		this.paramName = paramName;
+		this.param = AnnotationParam.of(annotationType, paramName);
 		this.prefixSuffixes = prefixSuffixes;
 	}
 
-	public List<EmbeddedLanguageSnippet> getSpelRegions(NormalAnnotation a) {
-		if (paramName == null) {
-			return Collections.emptyList();
-		}
-
-		// look for the attribute first, that is a lot cheaper than resolving the
-		// annotation type and walking its hierarchy
-		Expression paramValue = findParamValue(a);
-		if (paramValue == null || !isApplicable(a)) {
-			return Collections.emptyList();
-		}
-
-		return fromValueExpression(paramValue);
+	/**
+	 * Whether the annotation, or one it is meta-annotated with, is one of those with SpEL attributes.
+	 */
+	public static boolean isListed(Annotation a) {
+		return AnnotationParam.isAnyOf(a, ANNOTATION_BINDING_KEYS);
 	}
 
-	private Expression findParamValue(NormalAnnotation a) {
-		for (Object value : a.values()) {
-			if (value instanceof MemberValuePair pair
-					&& paramName.equals(pair.getName().getFullyQualifiedName())) {
-				return pair.getValue();
-			}
+	public List<EmbeddedLanguageSnippet> getSpelRegions(Annotation a) {
+		List<EmbeddedLanguageSnippet> values = param.getValueSnippets(a);
+		if (values.isEmpty()) {
+			return List.of(); // the usual case, as every extractor is asked about every annotation
 		}
-		return null;
+		return values.stream()
+				.flatMap(value -> fromEmbeddedSnippet(value).stream())
+				.toList();
 	}
 
-	public List<EmbeddedLanguageSnippet> getSpelRegions(SingleMemberAnnotation a) {
-		if (this.paramName != null) {
-			return Collections.emptyList();
-		}
-
-		if (!isApplicable(a)) {
-			return Collections.emptyList();
-		}
-
-		return fromValueExpression(a.getValue());
-	}
-
-	private boolean isApplicable(Annotation a) {
-		AnnotationHierarchies hierarchies = AnnotationHierarchies.get(a);
-		return hierarchies != null && hierarchies.isAnnotatedWithAnnotationByBindingKey(a.resolveAnnotationBinding(),
-				this.annotationBindingKey);
-	}
-
-	private List<EmbeddedLanguageSnippet> fromValueExpression(Expression valueExp) {
-		if (valueExp instanceof ArrayInitializer array) {
-			List<EmbeddedLanguageSnippet> snippets = new ArrayList<>();
-			for (Object element : array.expressions()) {
-				if (element instanceof Expression elementExp) {
-					snippets.addAll(fromSingleValueExpression(elementExp));
-				}
-			}
-			return snippets;
-		}
-		return fromSingleValueExpression(valueExp);
-	}
-
-	private List<EmbeddedLanguageSnippet> fromSingleValueExpression(Expression valueExp) {
-		EmbeddedLanguageSnippet embeddedSnippet = EmbeddedLangAstUtils.extractEmbeddedExpression(valueExp);
-		if (embeddedSnippet == null) {
-			return Collections.emptyList();
-		}
-		return fromEmbeddedSnippet(embeddedSnippet);
+	/**
+	 * The values Spring resolves <code>${...}</code> placeholders in before it evaluates the SpEL
+	 * expressions. That is the case for the attributes that support <code>#{...}</code> templates,
+	 * in one that is a SpEL expression as a whole <code>${...}</code> is plain text.
+	 */
+	public List<EmbeddedLanguageSnippet> getPlaceholderValueSnippets(Annotation a) {
+		return prefixSuffixes.stream().anyMatch(AnnotationParamSpelExtractor::isTemplate)
+				? param.getValueSnippets(a)
+				: List.of();
 	}
 
 	private List<EmbeddedLanguageSnippet> fromEmbeddedSnippet(EmbeddedLanguageSnippet embeddedSnippet) {

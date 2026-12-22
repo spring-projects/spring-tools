@@ -19,10 +19,13 @@ import java.util.function.Supplier;
 import org.eclipse.jdt.core.dom.ASTNode;
 import org.eclipse.jdt.core.dom.ASTVisitor;
 import org.eclipse.jdt.core.dom.AbstractTypeDeclaration;
+import org.eclipse.jdt.core.dom.Annotation;
 import org.eclipse.jdt.core.dom.AnnotationTypeDeclaration;
 import org.eclipse.jdt.core.dom.MethodDeclaration;
+import org.eclipse.jdt.core.dom.NormalAnnotation;
 import org.eclipse.jdt.core.dom.PackageDeclaration;
 import org.eclipse.jdt.core.dom.RecordDeclaration;
+import org.eclipse.jdt.core.dom.SingleMemberAnnotation;
 import org.eclipse.jdt.core.dom.TypeDeclaration;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -123,6 +126,18 @@ public class SpringIndexerJavaAstScanner {
 					extractSafely(context, node::toString, () -> extractSymbolInformation(node, context));
 					return super.visit(node);
 				}
+
+				@Override
+				public boolean visit(SingleMemberAnnotation node) {
+					extractSafely(context, node::toString, () -> extractSymbolInformation(node, context));
+					return super.visit(node);
+				}
+
+				@Override
+				public boolean visit(NormalAnnotation node) {
+					extractSafely(context, node::toString, () -> extractSymbolInformation(node, context));
+					return super.visit(node);
+				}
 			});
 		}
 		catch (RequiredCompleteAstException e) {
@@ -209,6 +224,12 @@ public class SpringIndexerJavaAstScanner {
 	private void extractSymbolInformation(MethodDeclaration methodDeclaration, SpringIndexerJavaContext context) throws Exception {
 		for (SpringComponentIndexer indexer : componentIndexers) {
 			indexer.index(methodDeclaration, context);
+		}
+	}
+
+	private void extractSymbolInformation(Annotation annotation, SpringIndexerJavaContext context) throws Exception {
+		for (SpringComponentIndexer indexer : componentIndexers) {
+			indexer.index(annotation, context);
 		}
 	}
 

@@ -46,6 +46,7 @@ import org.springframework.ide.vscode.boot.java.stereotypes.StereotypeClassEleme
 import org.springframework.ide.vscode.boot.java.stereotypes.StereotypeDefinitionElement;
 import org.springframework.ide.vscode.boot.java.stereotypes.StereotypeMethodElement;
 import org.springframework.ide.vscode.boot.java.stereotypes.StereotypePackageElement;
+import org.springframework.ide.vscode.boot.java.value.PropertyReferenceIndexElement;
 import org.springframework.ide.vscode.commons.RegisteredSubtypesTypeAdapterFactory;
 import org.springframework.ide.vscode.commons.protocol.spring.AbstractSpringIndexElement;
 import org.springframework.ide.vscode.commons.protocol.spring.AnnotationAttributeValue;
@@ -200,6 +201,7 @@ public final class IndexGsonTypeFactories {
 				// spring-boot-language-server types
 				.registerSubtype(SpringBootApplicationIndexElement.class, SpringBootApplicationIndexElement.class.getName())
 				.registerSubtype(ConfigPropertyIndexElement.class, ConfigPropertyIndexElement.class.getName())
+				.registerSubtype(PropertyReferenceIndexElement.class, PropertyReferenceIndexElement.class.getName())
 				.registerSubtype(EventPublisherIndexElement.class, EventPublisherIndexElement.class.getName())
 				.registerSubtype(EventListenerIndexElement.class, EventListenerIndexElement.class.getName())
 				.registerSubtype(QueryMethodIndexElement.class, QueryMethodIndexElement.class.getName())

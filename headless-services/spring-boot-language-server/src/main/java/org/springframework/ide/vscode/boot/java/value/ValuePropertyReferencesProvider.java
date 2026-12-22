@@ -22,7 +22,6 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.BiFunction;
@@ -41,16 +40,12 @@ import org.eclipse.lsp4j.jsonrpc.CancelChecker;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ide.vscode.boot.index.SpringMetamodelIndex;
-import org.springframework.ide.vscode.boot.java.Annotations;
 import org.springframework.ide.vscode.boot.java.handlers.ReferenceProvider;
+import org.springframework.ide.vscode.boot.java.utils.ASTUtils;
 import org.springframework.ide.vscode.boot.properties.BootPropertiesLanguageServerComponents;
 import org.springframework.ide.vscode.commons.java.IClasspathUtil;
 import org.springframework.ide.vscode.commons.java.IJavaProject;
 import org.springframework.ide.vscode.commons.languageserver.java.JavaProjectFinder;
-import org.springframework.ide.vscode.commons.protocol.spring.AnnotationAttributeValue;
-import org.springframework.ide.vscode.commons.protocol.spring.AnnotationMetadata;
-import org.springframework.ide.vscode.commons.protocol.spring.Bean;
-import org.springframework.ide.vscode.commons.protocol.spring.InjectionPoint;
 import org.springframework.ide.vscode.commons.util.text.TextDocument;
 import org.springframework.ide.vscode.commons.yaml.ast.NodeUtil;
 import org.springframework.ide.vscode.commons.yaml.ast.YamlASTProvider;
@@ -84,13 +79,20 @@ public class ValuePropertyReferencesProvider implements ReferenceProvider {
 
 	@Override
 	public List<? extends Location> provideReferences(CancelChecker cancelToken, IJavaProject project, ASTNode node, Annotation annotation, ITypeBinding type, int offset) {
-		
+		return null;
+	}
+
+	@Override
+	public List<? extends Location> provideReferences(CancelChecker cancelToken, IJavaProject project, TextDocument doc, ASTNode node, int offset) {
+
 		cancelToken.checkCanceled();
 
 		try {
-			String propertyKey = this.propertyExtractor.extractPropertyKey(node);
-			if (propertyKey != null) {
-				return findReferencesToPropertyKey(propertyKey);
+			if (ASTUtils.getNearestAnnotationParent(node) instanceof Annotation annotation) {
+				String propertyKey = findPropertyKeyAt(annotation, node, offset);
+				if (propertyKey != null) {
+					return findReferencesToPropertyKey(propertyKey);
+				}
 			}
 		}
 		catch (Exception e) {
@@ -99,123 +101,28 @@ public class ValuePropertyReferencesProvider implements ReferenceProvider {
 
 		return null;
 	}
-	
-	@Override
-	public List<? extends Location> provideReferences(CancelChecker cancelToken, IJavaProject project, TextDocument doc, ASTNode node, int offset) {
-		return null;
+
+	private String findPropertyKeyAt(Annotation annotation, ASTNode node, int offset) {
+		return PropertyReference.findAll(annotation).stream()
+				.filter(reference -> reference.region().getStart() <= offset && offset <= reference.region().getEnd())
+				.map(PropertyReference::key)
+				.findFirst()
+				// next to the key, but still in the value or in the prefix that belongs to it
+				.orElseGet(() -> propertyExtractor.extractPropertyKey(node));
 	}
 
 	public List<? extends Location> findReferencesToPropertyKey(String propertyKey) {
-		List<? extends Location> fromPropertyFiles = findReferencesFromPropertyFiles(propertyKey);
-		List<? extends Location> fromAnnotations = findReferencesFromAnnotations(propertyKey);
-		
 		List<Location> result = new ArrayList<>();
-		result.addAll(fromPropertyFiles);
-		result.addAll(fromAnnotations);
-		
+		result.addAll(findReferencesFromPropertyFiles(propertyKey));
+		result.addAll(findReferencesFromAnnotations(propertyKey));
 		return result;
 	}
-	
+
 	public List<? extends Location> findReferencesFromAnnotations(String propertyKey) {
-		List<Location> result = new ArrayList<>();
-		
-		Bean[] beans = springIndex.getBeans();
-		if (beans != null) {
-			for (Bean bean : beans) {
-				collectReferencesFromAnnotations(bean, propertyKey, result);
-			}
-		}
-		
-		return result;
-	}
-	
-	private void collectReferencesFromAnnotations(Bean bean, String propertyKey, List<Location> result) {
-		AnnotationMetadata[] annotations = bean.getAnnotations();
-		for (AnnotationMetadata annotation : annotations) {
-			collectReferencesFromAnnotation(annotation, bean, propertyKey, result);
-		}
-		
-		InjectionPoint[] injectionPoints = bean.getInjectionPoints();
-		for (InjectionPoint injectionPoint : injectionPoints) {
-			AnnotationMetadata[] annotationsFromInjectionPoint = injectionPoint.getAnnotations();
-			for (AnnotationMetadata annotation : annotationsFromInjectionPoint) {
-				collectReferencesFromAnnotation(annotation, injectionPoint, propertyKey, result);
-			}
-		}
-	}
-
-	private void collectReferencesFromAnnotation(AnnotationMetadata annotation, Bean bean, String propertyKey, List<Location> result) {
-
-		if (Annotations.VALUE.equals(annotation.getAnnotationType())) {
-			Map<String, AnnotationAttributeValue[]> attributes = annotation.getAttributes();
-			AnnotationAttributeValue[] values = attributes.get("value");
-			if (values != null && values.length > 0) {
-				for (AnnotationAttributeValue value : values) {
-					String extractedKey = PropertyExtractor.extractPropertyKey(value.getName());
-					if (extractedKey != null && extractedKey.equals(propertyKey)) {
-						result.add(value.getLocation());
-					}
-				}
-			}
-		}
-
-		else if (Annotations.CONDITIONAL_ON_PROPERTY.equals(annotation.getAnnotationType())) {
-			Map<String, AnnotationAttributeValue[]> attributes = annotation.getAttributes();
-
-			AnnotationAttributeValue[] prefixes = attributes.get("prefix");
-			String prefix = prefixes != null && prefixes.length == 1 ? prefixes[0].getName() + "." : "";
-			
-			AnnotationAttributeValue[] names = attributes.get("name");
-			if (names == null) {
-				names = attributes.get("value");
-			}
-			
-			if (names != null) {
-				for (AnnotationAttributeValue name : names) {
-					String key = prefix + name.getName();
-					if (key.equals(propertyKey)) {
-						result.add(name.getLocation());
-					}
-				}
-			}
-		}
-	}
-
-	private void collectReferencesFromAnnotation(AnnotationMetadata annotation, InjectionPoint injectionPoint, String propertyKey, List<Location> result) {
-		if (Annotations.VALUE.equals(annotation.getAnnotationType())) {
-			Map<String, AnnotationAttributeValue[]> attributes = annotation.getAttributes();
-
-			AnnotationAttributeValue[] values = attributes.get("value");
-			if (values != null && values.length > 0) {
-				for (AnnotationAttributeValue value : values) {
-					String extractedKey = PropertyExtractor.extractPropertyKey(value.getName());
-					if (extractedKey != null && extractedKey.equals(propertyKey)) {
-						result.add(value.getLocation());
-					}
-				}
-			}
-		}
-
-		else if (Annotations.CONDITIONAL_ON_PROPERTY.equals(annotation.getAnnotationType())) {
-			Map<String, AnnotationAttributeValue[]> attributes = annotation.getAttributes();
-
-			AnnotationAttributeValue[] prefixes = attributes.get("prefix");
-			String prefix = prefixes != null && prefixes.length == 1 ? prefixes[0].getName() + "." : "";
-			
-			AnnotationAttributeValue[] names = attributes.get("name");
-			if (names == null) {
-				names = attributes.get("value");
-			}
-
-			if (names != null) {
-				for (AnnotationAttributeValue name : names) {
-					String key = prefix + name.getName();
-					if (key.equals(propertyKey)) {
-						result.add(name.getLocation());
-					}
-				}
-			}
-		}
+		return springIndex.getNodesOfType(PropertyReferenceIndexElement.class).stream()
+				.filter(reference -> reference.getPropertyKey().equals(propertyKey))
+				.map(PropertyReferenceIndexElement::getLocation)
+				.toList();
 	}
 
 	public List<? extends Location> findReferencesFromPropertyFiles(String propertyKey) {

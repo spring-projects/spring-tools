@@ -10,6 +10,7 @@
  *******************************************************************************/
 package org.springframework.ide.vscode.boot.java.value.test;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
@@ -37,7 +38,10 @@ import org.springframework.ide.vscode.boot.bootiful.BootLanguageServerTest;
 import org.springframework.ide.vscode.boot.bootiful.IndexerTestConf;
 import org.springframework.ide.vscode.boot.index.SpringMetamodelIndex;
 import org.springframework.ide.vscode.boot.java.Annotations;
+import org.springframework.ide.vscode.boot.java.utils.QualifiedTypeName;
+import org.springframework.ide.vscode.boot.java.utils.SourceJavaFile;
 import org.springframework.ide.vscode.boot.java.value.ValuePropertyReferencesProvider;
+import org.springframework.ide.vscode.commons.java.IJavaProject;
 import org.springframework.ide.vscode.commons.languageserver.java.JavaProjectFinder;
 import org.springframework.ide.vscode.commons.util.text.LanguageId;
 import org.springframework.ide.vscode.languageserver.testharness.Editor;
@@ -242,27 +246,84 @@ public class ValuePropertyReferenceFinderTest {
 
         URI javaFile = directory.toPath().resolve("src/main/java/org/test/properties/PropertyUsageWithValue.java").toUri();
         location = getLocation(locations, javaFile);
-        assertEquals(new Location(javaFile.toString(), new Range(new Position(8, 8), new Position(8, 21))), location);
+        assertEquals(new Location(javaFile.toString(), new Range(new Position(8, 11), new Position(8, 19))), location);
 
         javaFile = directory.toPath().resolve("src/main/java/org/test/properties/PropertyUsageWithConditional.java").toUri();
         location = getLocation(locations, javaFile);
-        assertEquals(new Location(javaFile.toString(), new Range(new Position(6, 23), new Position(6, 33))), location);
+        assertEquals(new Location(javaFile.toString(), new Range(new Position(6, 24), new Position(6, 32))), location);
 
         javaFile = directory.toPath().resolve("src/main/java/org/test/properties/PropertyUsageWithConditionalAndArray.java").toUri();
         location = getLocation(locations, javaFile);
-        assertEquals(new Location(javaFile.toString(), new Range(new Position(6, 31), new Position(6, 41))), location);
+        assertEquals(new Location(javaFile.toString(), new Range(new Position(6, 32), new Position(6, 40))), location);
 
         javaFile = directory.toPath().resolve("src/main/java/org/test/properties/PropertyUsageWithConditionalWithArrayAndPrefix.java").toUri();
         location = getLocation(locations, javaFile);
-        assertEquals(new Location(javaFile.toString(), new Range(new Position(6, 46), new Position(6, 53))), location);
+        assertEquals(new Location(javaFile.toString(), new Range(new Position(6, 47), new Position(6, 52))), location);
 
         javaFile = directory.toPath().resolve("src/main/java/org/test/properties/PropertyUsageWithConstantInConditionalAnnotation.java").toUri();
         location = getLocation(locations, javaFile);
-        assertEquals(new Location(javaFile.toString(), new Range(new Position(6, 23), new Position(6, 52))), location);
+        assertEquals(new Location(javaFile.toString(), new Range(new Position(6, 33), new Position(6, 52))), location);
 
         javaFile = directory.toPath().resolve("src/main/java/org/test/properties/PropertyUsageWithConstantInValueAnnotation.java").toUri();
         location = getLocation(locations, javaFile);
-        assertEquals(new Location(javaFile.toString(), new Range(new Position(8, 8), new Position(8, 41))), location);
+        assertEquals(new Location(javaFile.toString(), new Range(new Position(8, 18), new Position(8, 41))), location);
+    }
+
+    @Test
+    void testFindReferencesInAnnotationsThatAreNotOnBeans() throws Exception {
+        ValuePropertyReferencesProvider provider = new ValuePropertyReferencesProvider(projectFinder, springIndex);
+
+        List<? extends Location> locations = provider.findReferencesToPropertyKey("my.spel.prop");
+
+        String javaFile = directory.toPath().resolve("src/main/java/org/test/properties/PropertyUsageOutsideOfBeans.java").toUri().toString();
+        assertThat(locations).map(Location.class::cast).containsExactlyInAnyOrder(
+        		new Location(javaFile, new Range(new Position(8, 14), new Position(8, 26))),
+        		new Location(javaFile, new Range(new Position(8, 64), new Position(8, 76))),
+        		new Location(javaFile, new Range(new Position(11, 22), new Position(11, 34))),
+        		new Location(javaFile, new Range(new Position(15, 42), new Position(15, 54))),
+        		new Location(javaFile, new Range(new Position(19, 33), new Position(19, 45))));
+    }
+
+    @Test
+    void testFindReferencesFromWithinSpelExpression() throws Exception {
+    	assertReferencesToMyProp("@org.springframework.beans.factory.annotation.Value(\"#{'${my.pr<*>op}' == '${other}'}\")");
+    }
+
+    @Test
+    void testFindReferencesFromEnvironmentLookup() throws Exception {
+    	assertReferencesToMyProp("@org.springframework.security.access.prepost.PreAuthorize(\"@environment.getProperty('my.pr<*>op') == 'x'\")");
+    }
+
+    @Test
+    void testFindReferencesFromPropertyWithDefaultValue() throws Exception {
+    	assertReferencesToMyProp("@org.springframework.scheduling.annotation.Scheduled(cron = \"${my.pr<*>op:-}\")");
+    }
+
+    private void assertReferencesToMyProp(String annotationWithCursor) throws Exception {
+    	harness.getServer().getWorkspaceService().setWorkspaceFolders(List.of(new WorkspaceFolder(directory.toURI().toString(), directory.getName())));
+
+    	Editor editor = harness.newEditor(LanguageId.JAVA, """
+    			package org.test;
+
+    			public class TempClass {
+    				%s
+    				public void method() {
+    				}
+    			}
+    			""".formatted(annotationWithCursor), tempJavaDocUri);
+
+    	String propertiesFile = directory.toPath().resolve("src/main/java/application.properties").toUri().toString();
+    	assertThat(editor.getReferences()).map(Location.class::cast)
+    			.containsExactly(new Location(propertiesFile, new Range(new Position(0, 0), new Position(0, 7))));
+    }
+
+    @Test
+    void testFileDependsOnTypeWithConstantThatContainsPropertyKey() throws Exception {
+    	IJavaProject project = projectFinder.find(new TextDocumentIdentifier(directory.toURI().toString())).get();
+    	Path file = directory.toPath().resolve("src/main/java/org/test/properties/PropertyUsageWithConstantInValueAnnotation.java");
+
+    	assertThat(indexer.getJavaIndexer().getDependencyTracker().getAllDependencies(project).get(SourceJavaFile.of(file.toString())))
+    			.contains(QualifiedTypeName.of("org.test.properties.Constants"));
     }
 
 }

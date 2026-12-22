@@ -182,6 +182,7 @@ public class RequestMappingIndexerTest {
     void testSimpleRequestMappingSymbolFromConstantInDifferentClass() throws Exception {
         String docUri = directory.toPath().resolve("src/main/java/org/test/SimpleMappingClassWithConstantInDifferentClass.java").toUri().toString();
         String constantsUri = directory.toPath().resolve("src/main/java/org/test/Constants.java").toUri().toString();
+        String superclassUri = directory.toPath().resolve("src/main/java/org/test/inheritance/SuperclassWithMappingPathFromConstant.java").toUri().toString();
         String otherFileDependingOnConstantsClassUri = directory.toPath().resolve("src/main/java/org/test/MappingsWithConcatenatedStrings.java").toUri().toString();
         
         List<? extends WorkspaceSymbol> symbols = getSymbols(docUri);
@@ -198,7 +199,7 @@ public class RequestMappingIndexerTest {
         CompletableFuture<Void> updateFuture = indexer.updateDocument(constantsUri, FileUtils.readFileToString(UriUtil.toFile(constantsUri), Charset.defaultCharset()), "test triggered");
         updateFuture.get(5, TimeUnit.SECONDS);
 
-        fileScanListener.assertScannedUris(constantsUri, docUri, otherFileDependingOnConstantsClassUri);
+        fileScanListener.assertScannedUris(constantsUri, docUri, otherFileDependingOnConstantsClassUri, superclassUri);
         fileScanListener.assertScannedUri(constantsUri, 1);
         fileScanListener.assertScannedUri(docUri, 1);
     }

@@ -10,6 +10,7 @@
  *******************************************************************************/
 package org.springframework.ide.vscode.boot.java.handlers;
 
+import org.eclipse.jdt.core.dom.Annotation;
 import org.eclipse.jdt.core.dom.AnnotationTypeDeclaration;
 import org.eclipse.jdt.core.dom.MethodDeclaration;
 import org.eclipse.jdt.core.dom.PackageDeclaration;
@@ -24,5 +25,8 @@ public interface SpringComponentIndexer {
 	default void index(AnnotationTypeDeclaration annotationTypeDeclaration, SpringIndexerJavaContext context) throws Exception {}
 	default void index(MethodDeclaration methodDeclaration, SpringIndexerJavaContext context) throws Exception {}
 	default void index(PackageDeclaration packageDeclaration, SpringIndexerJavaContext context) throws Exception {}
+
+	/** called for every annotation that has attributes, regardless of what it is on */
+	default void index(Annotation annotation, SpringIndexerJavaContext context) throws Exception {}
 
 }

@@ -12,22 +12,14 @@ package org.springframework.ide.vscode.boot.java.placeholder;
 
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collections;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
 
 import org.eclipse.jdt.core.dom.Annotation;
-import org.eclipse.jdt.core.dom.ArrayInitializer;
-import org.eclipse.jdt.core.dom.Expression;
-import org.eclipse.jdt.core.dom.MemberValuePair;
-import org.eclipse.jdt.core.dom.NormalAnnotation;
-import org.eclipse.jdt.core.dom.SingleMemberAnnotation;
 import org.springframework.ide.vscode.boot.java.Annotations;
-import org.springframework.ide.vscode.boot.java.annotations.AnnotationHierarchies;
-import org.springframework.ide.vscode.boot.java.embedded.lang.EmbeddedLangAstUtils;
+import org.springframework.ide.vscode.boot.java.embedded.lang.AnnotationParam;
 import org.springframework.ide.vscode.boot.java.embedded.lang.EmbeddedLanguageSnippet;
-import org.springframework.ide.vscode.commons.java.JavaUtils;
 
 /**
  * The annotation attributes Spring resolves <code>${...}</code> placeholders
@@ -72,7 +64,7 @@ public final class AnnotationParamPlaceholderExtractor {
 	public static final AnnotationParamPlaceholderExtractor[] PLACEHOLDER_EXTRACTORS = createExtractors();
 
 	private static final Set<String> ANNOTATION_BINDING_KEYS = Arrays.stream(PLACEHOLDER_EXTRACTORS)
-			.map(e -> e.annotationBindingKey)
+			.map(e -> e.param.annotationBindingKey())
 			.collect(Collectors.toUnmodifiableSet());
 
 	/**
@@ -137,9 +129,7 @@ public final class AnnotationParamPlaceholderExtractor {
 	 * One walk of the annotation hierarchy per annotation node, instead of one per extractor.
 	 */
 	public static boolean isListed(Annotation a) {
-		AnnotationHierarchies hierarchies = AnnotationHierarchies.get(a);
-		return hierarchies != null && hierarchies.isAnnotatedWithAnnotationByBindingKey(a.resolveAnnotationBinding(),
-				ANNOTATION_BINDING_KEYS::contains);
+		return AnnotationParam.isAnyOf(a, ANNOTATION_BINDING_KEYS);
 	}
 
 	private static void add(List<AnnotationParamPlaceholderExtractor> extractors, String annotationType,
@@ -153,71 +143,14 @@ public final class AnnotationParamPlaceholderExtractor {
 		}
 	}
 
-	private final String annotationBindingKey;
-	private final String paramName;
+	private final AnnotationParam param;
 
 	private AnnotationParamPlaceholderExtractor(String annotationType, String paramName) {
-		this.annotationBindingKey = JavaUtils.typeFqNameToBindingKey(annotationType);
-		this.paramName = paramName;
+		this.param = AnnotationParam.of(annotationType, paramName);
 	}
 
-	public List<EmbeddedLanguageSnippet> getValueSnippets(NormalAnnotation a) {
-		if (paramName == null) {
-			return Collections.emptyList();
-		}
-
-		// find the attribute first, resolving the annotation type costs more
-		Expression paramValue = findParamValue(a);
-		if (paramValue == null || !isApplicable(a)) {
-			return Collections.emptyList();
-		}
-
-		return fromValueExpression(paramValue);
-	}
-
-	public List<EmbeddedLanguageSnippet> getValueSnippets(SingleMemberAnnotation a) {
-		if (paramName != null) {
-			return Collections.emptyList();
-		}
-
-		if (!isApplicable(a)) {
-			return Collections.emptyList();
-		}
-
-		return fromValueExpression(a.getValue());
-	}
-
-	private Expression findParamValue(NormalAnnotation a) {
-		for (Object value : a.values()) {
-			if (value instanceof MemberValuePair pair
-					&& paramName.equals(pair.getName().getFullyQualifiedName())) {
-				return pair.getValue();
-			}
-		}
-		return null;
-	}
-
-	private boolean isApplicable(Annotation a) {
-		AnnotationHierarchies hierarchies = AnnotationHierarchies.get(a);
-		return hierarchies != null && hierarchies.isAnnotatedWithAnnotationByBindingKey(a.resolveAnnotationBinding(),
-				this.annotationBindingKey);
-	}
-
-	private List<EmbeddedLanguageSnippet> fromValueExpression(Expression valueExp) {
-		if (valueExp instanceof ArrayInitializer array) {
-			List<EmbeddedLanguageSnippet> snippets = new ArrayList<>();
-			for (Object element : array.expressions()) {
-				if (element instanceof Expression elementExp) {
-					EmbeddedLanguageSnippet snippet = EmbeddedLangAstUtils.extractEmbeddedExpression(elementExp);
-					if (snippet != null) {
-						snippets.add(snippet);
-					}
-				}
-			}
-			return snippets;
-		}
-		EmbeddedLanguageSnippet snippet = EmbeddedLangAstUtils.extractEmbeddedExpression(valueExp);
-		return snippet == null ? Collections.emptyList() : List.of(snippet);
+	public List<EmbeddedLanguageSnippet> getValueSnippets(Annotation a) {
+		return param.getValueSnippets(a);
 	}
 
 }

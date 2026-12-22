@@ -25,7 +25,11 @@ public class EmbeddedLangAstUtils {
 
 	public static EmbeddedLanguageSnippet extractEmbeddedExpression(Expression valueExp) {
 		if (valueExp instanceof StringLiteral sl) {
-			return new StringLiteralLanguageSnippet(sl);
+			// a literal that isn't written that way in the source (an evaluated Kotlin constant or template)
+			// has no offsets to map, so only the location of the whole expression is known
+			return sl.getEscapedValue().length() == sl.getLength()
+					? new StringLiteralLanguageSnippet(sl)
+					: new StringConstantLanguageSnippet(sl.getStartPosition(), sl.getLength(), sl.getLiteralValue());
 		} else if (valueExp instanceof TextBlock tb) {
 			return new TextBlockLanguageSnippet(tb);
 		} else if (valueExp instanceof InfixExpression ie && ie.getOperator() == InfixExpression.Operator.PLUS) {

@@ -42,6 +42,7 @@ import org.springframework.ide.vscode.boot.java.lombok.LombokSettings;
 import org.springframework.ide.vscode.boot.java.reconcilers.ReconcilingIndex;
 import org.springframework.ide.vscode.boot.java.utils.DocumentDescriptor;
 import org.springframework.ide.vscode.boot.java.utils.DocumentUtils;
+import org.springframework.ide.vscode.boot.java.utils.ExcludedSourcePaths;
 import org.springframework.ide.vscode.boot.java.utils.SpringIndexer;
 import org.springframework.ide.vscode.boot.java.utils.SpringIndexerJavaAstScanner;
 import org.springframework.ide.vscode.boot.java.utils.SpringIndexerJavaContext;
@@ -101,6 +102,7 @@ public class SpringIndexerKotlin implements SpringIndexer {
 	private final SymbolHandler symbolHandler;
 	private final BooleanSupplier enabled;
 	private final BooleanSupplier scanTestSources;
+	private final Supplier<ExcludedSourcePaths> excludedSourcePaths;
 
 	/** reads the Kotlin files, the parser is set up when the first file is read */
 	private final KotlinSyntaxReader reader = new KotlinSyntaxApiReader();
@@ -164,12 +166,23 @@ public class SpringIndexerKotlin implements SpringIndexer {
 	 */
 	public SpringIndexerKotlin(SymbolHandler symbolHandler, SpringComponentIndexer[] componentIndexers, BooleanSupplier enabled,
 			BooleanSupplier scanTestSources, Supplier<FileObserver> fileObserver) {
+		this(symbolHandler, componentIndexers, enabled, scanTestSources, fileObserver, () -> ExcludedSourcePaths.NONE, () -> false);
+	}
+
+	/**
+	 * @param excludedSourcePaths source files in these paths are not indexed. They still take part in the type resolution
+	 *        (as of the initialization of the project), as the files of the modules the project depends on do.
+	 * @param excludeGeneratedTypes whether types that are marked as generated (see {@link org.springframework.ide.vscode.boot.java.utils.ASTUtils#isGenerated}) are left out of the index
+	 */
+	public SpringIndexerKotlin(SymbolHandler symbolHandler, SpringComponentIndexer[] componentIndexers, BooleanSupplier enabled,
+			BooleanSupplier scanTestSources, Supplier<FileObserver> fileObserver, Supplier<ExcludedSourcePaths> excludedSourcePaths,
+			BooleanSupplier excludeGeneratedTypes) {
+		this.excludedSourcePaths = excludedSourcePaths;
 		this.symbolHandler = symbolHandler;
 		this.fileObserver = fileObserver;
 		this.enabled = enabled;
 		this.scanTestSources = scanTestSources;
-		// Spring AOT generates Java sources only, there are no generated Kotlin types to leave out of the index
-		this.astScanner = new SpringIndexerJavaAstScanner(componentIndexers, new SpringIndexerJavaDependencyTracker(), (context, index) -> {}, () -> false);
+		this.astScanner = new SpringIndexerJavaAstScanner(componentIndexers, new SpringIndexerJavaDependencyTracker(), (context, index) -> {}, excludeGeneratedTypes);
 	}
 
 	@Override
@@ -211,13 +224,19 @@ public class SpringIndexerKotlin implements SpringIndexer {
 			previous.dispose();
 		}
 
-		List<DocumentDescriptor> docs = kotlinFiles(ownFolders).stream()
+		ExcludedSourcePaths excluded = excludedSourcePaths.get();
+		Map<Boolean, List<Path>> ownFiles = kotlinFiles(ownFolders).stream().collect(Collectors.partitioningBy(path -> excluded.matches(project, path)));
+
+		List<DocumentDescriptor> docs = ownFiles.get(false).stream()
 				.map(path -> DocumentDescriptor.createFromFile(path.toString()))
 				.toList();
 
 		// a file in a source folder of a module that is nested in a source folder of the project is the project's own
-		List<DocumentDescriptor> dependencyDocs = kotlinFiles(dependencyFolders).stream()
-				.filter(path -> ownFolders.stream().noneMatch(own -> path.startsWith(own.toAbsolutePath().normalize())))
+		Stream<Path> dependencyFiles = kotlinFiles(dependencyFolders).stream()
+				.filter(path -> ownFolders.stream().noneMatch(own -> path.startsWith(own.toAbsolutePath().normalize())));
+
+		// the own files that are excluded from the index are read for the classes they declare, as the ones of the modules the project depends on
+		List<DocumentDescriptor> dependencyDocs = Stream.concat(dependencyFiles, ownFiles.get(true).stream())
 				.map(path -> DocumentDescriptor.createFromFile(path.toString()))
 				.toList();
 

@@ -14,6 +14,7 @@ import java.util.Optional;
 import java.util.Set;
 
 import org.springframework.ide.vscode.boot.app.BootJavaConfig;
+import org.springframework.ide.vscode.boot.java.utils.ExcludingReconcileEngine;
 import org.springframework.ide.vscode.boot.app.FeatureFlag;
 import org.springframework.ide.vscode.boot.app.FeatureFlagGuards;
 import org.springframework.ide.vscode.boot.app.BootLanguageServerParams;
@@ -138,7 +139,7 @@ public class BootPropertiesLanguageServerComponents implements LanguageServerCom
 
 	@Override
 	public Optional<IReconcileEngine> getReconcileEngine() {
-		return Optional.of(reconcileEngine);
+		return Optional.of(new ExcludingReconcileEngine(reconcileEngine, javaProjectFinder, config::getExcludedSourcePaths));
 	}
 
 	@Override

@@ -24,6 +24,8 @@ public class Constants {
 	public static final String PREF_SCAN_JAVA_TEST_SOURCES = "boot-java.scan-java-test-sources";
 
 	public static final String PREF_EXCLUDE_GENERATED_SOURCES = "boot-java.exclude-generated-sources.on";
+	/** glob patterns for source files that are excluded from indexing and validation, one per line */
+	public static final String PREF_EXCLUDE_GENERATED_SOURCES_PATTERNS = "boot-java.exclude-generated-sources.patterns";
 
 	public static final String PREF_LOMBOK = "boot-java.lombok.on";
 	public static final String PREF_LOMBOK_FIELD_DEFAULTS_FINAL = "boot-java.lombok.field-defaults-final";

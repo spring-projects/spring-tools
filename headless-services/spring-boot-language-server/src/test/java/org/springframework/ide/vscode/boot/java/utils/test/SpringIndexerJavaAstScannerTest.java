@@ -156,8 +156,27 @@ public class SpringIndexerJavaAstScannerTest {
 	}
 
 	@Test
-	public void scanAST_indexesTypesWithOtherGeneratedAnnotations() {
+	public void scanAST_skipsTypesWithOtherGeneratedAnnotations() {
+		for (String marker : List.of("javax.annotation.processing.Generated", "javax.annotation.Generated",
+				"jakarta.annotation.Generated", "lombok.Generated")) {
+			indexer.indexed.clear();
+			scan(AOT_GENERATED_TYPE.replace("org.springframework.aot.generate.Generated", marker));
+
+			assertEquals(List.of(), indexer.indexed, marker);
+		}
+	}
+
+	@Test
+	public void scanAST_indexesTypesWithOtherGeneratedAnnotationsWhenExclusionIsTurnedOff() {
+		excludeGenerated = false;
 		scan(AOT_GENERATED_TYPE.replace("org.springframework.aot.generate.Generated", "javax.annotation.processing.Generated"));
+
+		assertEquals(List.of("type A", "method method"), indexer.indexed);
+	}
+
+	@Test
+	public void scanAST_indexesTypesWithUnrelatedGeneratedAnnotation() {
+		scan(AOT_GENERATED_TYPE.replace("org.springframework.aot.generate.Generated", "com.acme.Generated"));
 
 		assertEquals(List.of("type A", "method method"), indexer.indexed);
 	}

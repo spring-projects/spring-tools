@@ -56,7 +56,13 @@ public class Annotations {
 
 	// AOT
 
-	public static final String AOT_GENERATED = "org.springframework.aot.generate.Generated";
+	/** annotations that code generators put on the types they generate, among them Spring AOT's */
+	public static final List<String> GENERATED_MARKERS = List.of(
+			"org.springframework.aot.generate.Generated",
+			"javax.annotation.processing.Generated",
+			"javax.annotation.Generated",
+			"jakarta.annotation.Generated",
+			"lombok.Generated");
 
 	// Beans
 	

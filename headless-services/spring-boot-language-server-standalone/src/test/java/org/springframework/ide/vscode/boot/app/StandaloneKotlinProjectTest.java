@@ -158,7 +158,7 @@ class StandaloneKotlinProjectTest {
 
 				sourceSets {
 					main {
-						kotlin.srcDir("src/generated/kotlin")
+						kotlin.srcDir("src/extra/kotlin")
 					}
 				}
 				""");
@@ -177,17 +177,17 @@ class StandaloneKotlinProjectTest {
 				@SpringBootApplication
 				class DemoApplication
 				""");
-		write(project.resolve("src/generated/kotlin/com/example/demo/GeneratedController.kt"), """
+		write(project.resolve("src/extra/kotlin/com/example/demo/ExtraController.kt"), """
 				package com.example.demo
 
 				import org.springframework.web.bind.annotation.GetMapping
 				import org.springframework.web.bind.annotation.RestController
 
 				@RestController
-				class GeneratedController {
+				class ExtraController {
 
-					@GetMapping("/generated")
-					fun generated() = "generated"
+					@GetMapping("/extra")
+					fun extra() = "extra"
 				}
 				""");
 
@@ -198,8 +198,8 @@ class StandaloneKotlinProjectTest {
 		SpringMetamodelIndex springIndex = context.getBean(SpringMetamodelIndex.class);
 
 		await(GRADLE_TIMEOUT, () -> projectInformation.getProjectList().stream().anyMatch(p -> p.projectName().equals("demo") && p.isSpringBootProject()));
-		await(() -> beanNames(springIndex).containsAll(List.of("demoApplication", "generatedController")));
-		assertThat(paths(requestMappings)).containsExactly("/generated");
+		await(() -> beanNames(springIndex).containsAll(List.of("demoApplication", "extraController")));
+		assertThat(paths(requestMappings)).containsExactly("/extra");
 	}
 
 	/**

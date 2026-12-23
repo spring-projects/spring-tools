@@ -34,6 +34,7 @@ import org.springframework.ide.vscode.boot.java.handlers.SpringComponentIndexer;
 import org.springframework.ide.vscode.boot.java.reconcilers.CachedDiagnostic;
 import org.springframework.ide.vscode.boot.java.reconcilers.JdtReconciler;
 import org.springframework.ide.vscode.boot.java.utils.CompilationUnitCache;
+import org.springframework.ide.vscode.boot.java.utils.ExcludedSourcePaths;
 import org.springframework.ide.vscode.boot.java.utils.QualifiedTypeName;
 import org.springframework.ide.vscode.boot.java.utils.SourceJavaFile;
 import org.springframework.ide.vscode.boot.java.utils.SpringIndexerJava;
@@ -105,7 +106,8 @@ class SpringIndexerJavaDependencyRestoreFromCacheTest {
 		validationSettings.addProperty("severity", "warning");
 
 		SpringIndexerJava indexer = new SpringIndexerJava(symbolHandler, new SpringComponentIndexer[0], cache, projectFinder,
-				ProgressService.NO_PROGRESS, jdtReconciler, problemCollectorCreator, validationSettings, cuCache);
+				ProgressService.NO_PROGRESS, jdtReconciler, problemCollectorCreator, validationSettings, cuCache,
+				() -> ExcludedSourcePaths.NONE);
 
 		indexer.initializeProject(project, false);
 

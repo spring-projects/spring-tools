@@ -655,32 +655,33 @@ public class ASTUtils {
 	}
 	
 	/**
-	 * Whether the given type is annotated with {@code @org.springframework.aot.generate.Generated},
-	 * the marker Spring AOT puts on the sources it generates.
+	 * Whether the given type is annotated with one of the {@link Annotations#GENERATED_MARKERS markers}
+	 * that code generators put on the types they generate (like Spring AOT's
+	 * {@code @org.springframework.aot.generate.Generated}).
 	 */
-	public static boolean isAotGenerated(AbstractTypeDeclaration typeDeclaration) {
+	public static boolean isGenerated(AbstractTypeDeclaration typeDeclaration) {
 		for (Object modifier : typeDeclaration.modifiers()) {
-			if (modifier instanceof Annotation annotation && isAotGeneratedAnnotation(annotation)) {
+			if (modifier instanceof Annotation annotation && isGeneratedMarker(annotation)) {
 				return true;
 			}
 		}
 		return false;
 	}
 
-	public static boolean containsOnlyAotGeneratedTypes(CompilationUnit cu) {
+	public static boolean containsOnlyGeneratedTypes(CompilationUnit cu) {
 		List<?> types = cu.types();
 		return !types.isEmpty() && types.stream()
-				.allMatch(type -> type instanceof AbstractTypeDeclaration typeDeclaration && isAotGenerated(typeDeclaration));
+				.allMatch(type -> type instanceof AbstractTypeDeclaration typeDeclaration && isGenerated(typeDeclaration));
 	}
 
-	private static boolean isAotGeneratedAnnotation(Annotation annotation) {
+	private static boolean isGeneratedMarker(Annotation annotation) {
 		ITypeBinding binding = annotation.resolveTypeBinding();
 		if (binding != null && !binding.isRecovered()) {
-			return Annotations.AOT_GENERATED.equals(binding.getQualifiedName());
+			return Annotations.GENERATED_MARKERS.contains(binding.getQualifiedName());
 		}
 		// the annotation type does not resolve (yet) - recognize it by its name and the imports
 		return annotation.getRoot() instanceof CompilationUnit cu
-				&& ReconcileUtils.isApplicableTypeWithoutResolving(cu, List.of(Annotations.AOT_GENERATED), annotation.getTypeName());
+				&& ReconcileUtils.isApplicableTypeWithoutResolving(cu, Annotations.GENERATED_MARKERS, annotation.getTypeName());
 	}
 
 	public static boolean isAbstractClass(TypeDeclaration typeDeclaration) {

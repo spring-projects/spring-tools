@@ -89,20 +89,61 @@ public class JdtReconcilerGeneratedSourcesTest {
 	}
 
 	@Test
+	void skipsSourcesWithOtherGeneratedAnnotations() {
+		reconcile(AOT_GENERATED_TYPE.replace("org.springframework.aot.generate.Generated", "jakarta.annotation.Generated"));
+		verify(reconciler, never()).createVisitor(any(), any(), any(), any());
+	}
+
+	@Test
+	void skipsSourcesInExcludedPaths() {
+		when(project.getLocationUri()).thenReturn(URI.create("file:///workspace/"));
+
+		reconcile("package p; class A {}", "file:///workspace/target/generated-sources/annotations/p/A.java");
+		reconcile("package p; class A {}", "file:///workspace/build/classes/p/A.java");
+		reconcile("package p; class A {}", "file:///workspace/src/main/generated/p/A.java");
+		verify(reconciler, never()).createVisitor(any(), any(), any(), any());
+	}
+
+	@Test
+	void validatesSourcesInExcludedPathsWhenTheListIsEmpty() {
+		when(project.getLocationUri()).thenReturn(URI.create("file:///workspace/"));
+		config.handleConfigurationChange(new Settings(JsonParser.parseString("{\"boot-java\": {\"exclude-generated-sources\": {\"patterns\": []}}}")));
+
+		reconcile("package p; class A {}", "file:///workspace/target/generated-sources/annotations/p/A.java");
+		verify(reconciler).createVisitor(any(), any(), any(), any());
+	}
+
+	@Test
+	void usesTheConfiguredPatterns() {
+		when(project.getLocationUri()).thenReturn(URI.create("file:///workspace/"));
+		config.handleConfigurationChange(new Settings(JsonParser.parseString("{\"boot-java\": {\"exclude-generated-sources\": {\"patterns\": [\"src/main/openapi/**\"]}}}")));
+
+		reconcile("package p; class A {}", "file:///workspace/src/main/openapi/p/A.java");
+		verify(reconciler, never()).createVisitor(any(), any(), any(), any());
+
+		reconcile("package p; class A {}", "file:///workspace/target/p/A.java");
+		verify(reconciler).createVisitor(any(), any(), any(), any());
+	}
+
+	@Test
 	void validatesFilesThatAreNotGeneratedAsWhole() {
 		reconcile(AOT_GENERATED_TYPE + "class B {}");
 		verify(reconciler).createVisitor(any(), any(), any(), any());
 	}
 
 	private void reconcile(String source) {
+		reconcile(source, DOC_URI);
+	}
+
+	private void reconcile(String source, String docUri) {
 		ASTParser parser = ASTParser.newParser(AST.JLS25);
 		parser.setKind(ASTParser.K_COMPILATION_UNIT);
 		parser.setSource(source.toCharArray());
 		CompilationUnit cu = (CompilationUnit) parser.createAST(null);
 
-		ReconcilingContext context = new ReconcilingContext(DOC_URI, mock(IProblemCollector.class), true, true,
+		ReconcilingContext context = new ReconcilingContext(docUri, mock(IProblemCollector.class), true, true,
 				Collections.emptyList(), new ReconcilingIndex());
-		jdtReconciler.reconcile(project, URI.create(DOC_URI), cu, context);
+		jdtReconciler.reconcile(project, URI.create(docUri), cu, context);
 	}
 
 }

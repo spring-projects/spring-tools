@@ -23,6 +23,7 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiConsumer;
 import java.util.function.BiFunction;
+import java.util.function.Supplier;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
@@ -78,6 +79,7 @@ public class SpringIndexerConfigFiles implements SpringIndexer {
 	private final IReconcileEngine factoriesReconcileEngine;
 	private final BiFunction<TextDocument, BiConsumer<String, Diagnostic>, IProblemCollector> problemCollectorCreator;
 	private final JavaProjectFinder projectFinder;
+	private final Supplier<ExcludedSourcePaths> excludedSourcePaths;
 	private final SimpleTextDocumentService documents;
 
 	// project name -> doc URI -> diagnostics of that file
@@ -85,7 +87,9 @@ public class SpringIndexerConfigFiles implements SpringIndexer {
 
 	public SpringIndexerConfigFiles(IReconcileEngine propertiesReconcileEngine, IReconcileEngine factoriesReconcileEngine,
 			JavaProjectFinder projectFinder, SimpleTextDocumentService documents,
-			BiFunction<TextDocument, BiConsumer<String, Diagnostic>, IProblemCollector> problemCollectorCreator) {
+			BiFunction<TextDocument, BiConsumer<String, Diagnostic>, IProblemCollector> problemCollectorCreator,
+			Supplier<ExcludedSourcePaths> excludedSourcePaths) {
+		this.excludedSourcePaths = excludedSourcePaths;
 		this.projectFinder = projectFinder;
 		this.documents = documents;
 		this.propertiesReconcileEngine = propertiesReconcileEngine;
@@ -146,7 +150,7 @@ public class SpringIndexerConfigFiles implements SpringIndexer {
 		// opened config files outside of the scanned folders are reconciled as well
 		for (TextDocument openDoc : documents.getAll()) {
 			String docURI = openDoc.getUri();
-			if (isInterestedIn(docURI) && !covers(project, docURI) && projectFinder.find(openDoc.getId()).filter(project::equals).isPresent()) {
+			if (isInterestedIn(docURI) && !covers(project, docURI) && !excludedSourcePaths.get().matches(project, docURI) && projectFinder.find(openDoc.getId()).filter(project::equals).isPresent()) {
 				docURIs.add(docURI);
 			}
 		}
@@ -230,6 +234,7 @@ public class SpringIndexerConfigFiles implements SpringIndexer {
 			try (Stream<Path> walk = Files.walk(folder)) {
 				walk.filter(path -> isInterestedIn(path.getFileName().toString()))
 					.filter(Files::isRegularFile)
+					.filter(path -> !excludedSourcePaths.get().matches(project, path))
 					.forEach(files::add);
 			} catch (IOException e) {
 				log.error("error scanning folder for config files: " + folder, e);

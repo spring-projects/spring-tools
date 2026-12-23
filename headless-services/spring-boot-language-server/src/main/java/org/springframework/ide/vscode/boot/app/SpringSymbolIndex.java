@@ -229,14 +229,14 @@ public class SpringSymbolIndex implements InitializingBean, SpringIndex {
 
 		Map<String, SpringIndexerXMLNamespaceHandler> namespaceHandler = new HashMap<>();
 		namespaceHandler.put("http://www.springframework.org/schema/beans", new SpringIndexerXMLNamespaceHandlerBeans());
-		springIndexerXML = new SpringIndexerXML(handler, namespaceHandler, this.cache, projectFinder());
+		springIndexerXML = new SpringIndexerXML(handler, namespaceHandler, this.cache, projectFinder(), config::getExcludedSourcePaths);
 		
 		BiFunction<TextDocument, BiConsumer<String, Diagnostic>, IProblemCollector> problemCollectorFactory = (doc, aggregator) -> server.createProblemCollector(doc, aggregator);
-		springIndexerJava = new SpringIndexerJava(handler, componentIndexers, this.cache, projectFinder(), server.getProgressService(), jdtReconciler, problemCollectorFactory, config.getJavaValidationSettingsJson(), cuCache);
-		factoriesIndexer = new SpringFactoriesIndexer(handler, cache);
+		springIndexerJava = new SpringIndexerJava(handler, componentIndexers, this.cache, projectFinder(), server.getProgressService(), jdtReconciler, problemCollectorFactory, config.getJavaValidationSettingsJson(), cuCache, config::getExcludedSourcePaths);
+		factoriesIndexer = new SpringFactoriesIndexer(handler, cache, config::getExcludedSourcePaths);
 		configFilesIndexer = new SpringIndexerConfigFiles(bootPropertiesReconcileEngine, springFactoriesReconcileEngine,
 				projectFinder(), server.getTextDocumentService(),
-				(doc, aggregator) -> server.createProblemCollector(doc, aggregator));
+				(doc, aggregator) -> server.createProblemCollector(doc, aggregator), config::getExcludedSourcePaths);
 
 		// the properties metadata of projects changed: their config files need to be reconciled again.
 		// The client is told when that is done, as for all the other work queued for a project, so
@@ -686,6 +686,11 @@ public class SpringSymbolIndex implements InitializingBean, SpringIndex {
 		return result;
 	}
 
+	/** whether the document is in one of the excluded source paths, so that it is not indexed */
+	private boolean isExcluded(IJavaProject project, String docURI) {
+		return config.getExcludedSourcePaths().matches(project, docURI);
+	}
+
 	private String[] getDocumentsInterestingForIndexer(SpringIndexer indexer, String[] docURIs) {
 		return Arrays.stream(docURIs).filter(docURI -> indexer.isInterestedIn(docURI)).toArray(String[]::new);
 	}
@@ -871,7 +876,7 @@ public class SpringSymbolIndex implements InitializingBean, SpringIndex {
 				// Collect symbols from the opened document
 				synchronized(this) {
 					for (SpringIndexer indexer : this.indexers) {
-						if (indexer.isInterestedIn(docURI)) {
+						if (indexer.isInterestedIn(docURI) && !isExcluded(project, docURI)) {
 							try {
 								List<DocumentSymbol> adhocDocumentSymbols = indexer.computeDocumentSymbols(project, docURI, doc.get());
 								builder.addAll(adhocDocumentSymbols);
@@ -1015,7 +1020,11 @@ public class SpringSymbolIndex implements InitializingBean, SpringIndex {
 		CompletableFuture<Void> future = CompletableFuture.runAsync(() -> {
 			try {
 				log.debug("updateItem {}. {},  {}, {}", project.getElementName(), updatedDoc.getDocURI(), updatedDoc.getLastModified(), indexer);
-				indexer.updateFile(project, updatedDoc, content);
+				if (isExcluded(project, updatedDoc.getDocURI())) {
+					indexer.excludedFilesChanged(project, new DocumentDescriptor[] { updatedDoc });
+				} else {
+					indexer.updateFile(project, updatedDoc, content);
+				}
 			} catch (Exception e) {
 				log.error("{}", e);
 			}
@@ -1037,7 +1046,15 @@ public class SpringSymbolIndex implements InitializingBean, SpringIndex {
 					log.debug("updateItem {}. {},  {}, {}", project.getElementName(), doc.getDocURI(), doc.getLastModified(), indexer);
 				}
 
-				indexer.updateFiles(project, updatedDoc);
+				Map<Boolean, List<DocumentDescriptor>> byExclusion = Arrays.stream(updatedDoc)
+						.collect(Collectors.partitioningBy(doc -> isExcluded(project, doc.getDocURI())));
+
+				if (!byExclusion.get(false).isEmpty()) {
+					indexer.updateFiles(project, byExclusion.get(false).toArray(DocumentDescriptor[]::new));
+				}
+				if (!byExclusion.get(true).isEmpty()) {
+					indexer.excludedFilesChanged(project, byExclusion.get(true).toArray(DocumentDescriptor[]::new));
+				}
 			} catch (Exception e) {
 				log.error("{}", e);
 			}

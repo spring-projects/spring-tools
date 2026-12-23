@@ -34,6 +34,13 @@ public interface SpringIndexer {
 	void removeFiles(IJavaProject project, String[] docURIs) throws Exception;
 
 	/**
+	 * Files in the {@link ExcludedSourcePaths excluded paths} were created or changed. They must not
+	 * be indexed, but what is indexed may depend on them.
+	 */
+	default void excludedFilesChanged(IJavaProject project, DocumentDescriptor[] excludedDocs) throws Exception {
+	}
+
+	/**
 	 * The documents of the project under the given paths that this indexer keeps something about
 	 * though they may have no elements in the index. They are removed (see {@link #removeFiles})
 	 * when the paths are deleted, in addition to the documents the index knows.

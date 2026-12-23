@@ -1,5 +1,5 @@
 /*******************************************************************************
- * Copyright (c) 2022, 2025 VMware, Inc.
+ * Copyright (c) 2022, 2026 VMware, Inc.
  * All rights reserved. This program and the accompanying materials
  * are made available under the terms of the Eclipse Public License v1.0
  * which accompanies this distribution, and is available at
@@ -17,6 +17,7 @@ import org.springframework.ide.vscode.boot.app.BootJavaConfig;
 import org.springframework.ide.vscode.boot.app.FeatureFlag;
 import org.springframework.ide.vscode.boot.app.FeatureFlagGuards;
 import org.springframework.ide.vscode.boot.app.SpringSymbolIndex;
+import org.springframework.ide.vscode.boot.java.utils.ExcludingReconcileEngine;
 import org.springframework.ide.vscode.commons.languageserver.composable.LanguageServerComponents;
 import org.springframework.ide.vscode.commons.languageserver.java.JavaProjectFinder;
 import org.springframework.ide.vscode.commons.languageserver.reconcile.IReconcileEngine;
@@ -29,11 +30,13 @@ public class SpringFactoriesLanguageServerComponents implements LanguageServerCo
 	private SpringFactoriesReconcileEngine reconciler;
 	private SpringSymbolIndex springIndex;
 	private final BootJavaConfig config;
+	private final JavaProjectFinder projectFinder;
 
 	public SpringFactoriesLanguageServerComponents(SpringFactoriesReconcileEngine reconciler, JavaProjectFinder projectFinder, SpringSymbolIndex springIndex, BootJavaConfig config) {
 		this.springIndex = springIndex;
 		this.config = config;
 		this.reconciler = reconciler;
+		this.projectFinder = projectFinder;
 	}
 
 	@Override
@@ -48,7 +51,7 @@ public class SpringFactoriesLanguageServerComponents implements LanguageServerCo
 
 	@Override
 	public Optional<IReconcileEngine> getReconcileEngine() {
-		return Optional.of(reconciler);
+		return Optional.of(new ExcludingReconcileEngine(reconciler, projectFinder, config::getExcludedSourcePaths));
 	}
 
 	@Override

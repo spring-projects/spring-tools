@@ -117,7 +117,8 @@ public class SpringIndexerJavaTimingTest {
 		RecordingSymbolHandler published = new RecordingSymbolHandler();
 		SpringIndexerJava javaIndexer = new SpringIndexerJava(published, componentIndexers, new IndexCacheVoid(), harness.getProjectFinder(),
 				harness.getServer().getProgressService(), jdtReconciler,
-				(doc, aggregator) -> harness.getServer().createProblemCollector(doc, aggregator), new JsonObject(), cuCache);
+				(doc, aggregator) -> harness.getServer().createProblemCollector(doc, aggregator), new JsonObject(), cuCache,
+				() -> ExcludedSourcePaths.NONE);
 
 		for (int i = 0; i < WARMUP_RUNS; i++) {
 			javaIndexer.initializeProject(project, true);
@@ -268,7 +269,7 @@ public class SpringIndexerJavaTimingTest {
 	 */
 	private static void generateSources(CustomizableProjectContent content, int files) throws Exception {
 		for (int i = 0; i < files; i++) {
-			String packageName = "example.application.generated.p" + (i % PACKAGES);
+			String packageName = "example.application.bulk.p" + (i % PACKAGES);
 			String name = "Generated" + i;
 			content.createType(packageName + "." + name, source(packageName, name, i));
 		}

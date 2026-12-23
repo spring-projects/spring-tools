@@ -32,6 +32,7 @@ import org.springframework.ide.vscode.boot.java.handlers.SpringComponentIndexer;
 import org.springframework.ide.vscode.boot.java.requestmapping.RequestMappingIndexElement;
 import org.springframework.ide.vscode.boot.java.stereotypes.StereotypesIndexer;
 import org.springframework.ide.vscode.boot.java.utils.DocumentDescriptor;
+import org.springframework.ide.vscode.boot.java.utils.ExcludedSourcePaths;
 import org.springframework.ide.vscode.boot.java.utils.SymbolHandler;
 import org.springframework.ide.vscode.commons.java.ClasspathIndex;
 import org.springframework.ide.vscode.commons.java.IClasspath;
@@ -67,6 +68,8 @@ public class SpringIndexerKotlinDependentModulesTest {
 	/** what was published, by document */
 	private final Map<String, List<SpringIndexElement>> published = new ConcurrentHashMap<>();
 
+	private volatile ExcludedSourcePaths excluded = ExcludedSourcePaths.NONE;
+
 	private SpringIndexerKotlin indexer;
 	private IJavaProject core;
 	private IJavaProject app;
@@ -91,7 +94,7 @@ public class SpringIndexerKotlinDependentModulesTest {
 			}
 		};
 		SpringComponentIndexer[] indexers = { new StereotypesIndexer(), new ComponentIndexer(new DataRepositoryIndexer(null)) };
-		indexer = new SpringIndexerKotlin(handler, indexers, () -> true, () -> false, () -> NO_FILE_OBSERVER);
+		indexer = new SpringIndexerKotlin(handler, indexers, () -> true, () -> false, () -> NO_FILE_OBSERVER, () -> excluded, () -> false);
 
 		// the libraries of a Kotlin project with Spring Web
 		IClasspath libraries = ProjectsHarness.INSTANCE.mavenProjectAlreadyBuilt("test-request-mapping-symbols-kotlin").getClasspath();
@@ -195,6 +198,33 @@ public class SpringIndexerKotlinDependentModulesTest {
 		indexer.initializeProject(app, true);
 
 		assertThat(mappingPaths("appController")).containsExactly("/app");
+	}
+
+	@Test
+	void filesInExcludedPathsAreNotIndexedButStillResolved() throws Exception {
+		Path generated = workspace.resolve("app/src/main/kotlin/com/example/app/generated/GenService.kt");
+		write(generated, """
+				package com.example.app.generated
+
+				import org.springframework.stereotype.Service
+
+				@Service
+				class GenService
+				""");
+		write(appController, Files.readString(appController).replace("coreService: CoreService", "genService: com.example.app.generated.GenService"));
+
+		excluded = new ExcludedSourcePaths(List.of("**/generated/**"));
+		indexer.initializeProject(app, true);
+
+		assertThat(published).doesNotContainKey(uri(generated));
+		assertThat(beans("genService")).isEmpty();
+		assertThat(published).containsKey(uri(appController));
+		assertThat(injectionTypes("appController")).containsExactly("com.example.app.generated.GenService");
+
+		// and it is indexed when it is not excluded anymore
+		excluded = ExcludedSourcePaths.NONE;
+		indexer.initializeProject(app, true);
+		assertThat(beans("genService")).hasSize(1);
 	}
 
 	// ---- what was published

@@ -27,6 +27,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.InitializingBean;
 import org.springframework.ide.vscode.boot.common.SpringProblemCategories;
 import org.springframework.ide.vscode.boot.java.lombok.LombokSettings;
+import org.springframework.ide.vscode.boot.java.utils.ExcludedSourcePaths;
 import org.springframework.ide.vscode.boot.properties.completions.PropertyCompletionSettings;
 import org.springframework.ide.vscode.commons.languageserver.reconcile.ProblemCategory.Toggle;
 import org.springframework.ide.vscode.commons.languageserver.reconcile.ProblemType;
@@ -62,6 +63,7 @@ public class BootJavaConfig implements InitializingBean {
 
 	private final SettingsStore settingsStore;
 	private volatile Settings settings = new Settings(null);
+	private volatile ExcludedSourcePaths excludedSourcePaths = ExcludedSourcePaths.DEFAULT;
 	private volatile Set<FeatureFlag> disabledFeatures = Collections.unmodifiableSet(EnumSet.noneOf(FeatureFlag.class));
 	private ListenerList<Void> listeners = new ListenerList<Void>();
 
@@ -98,9 +100,26 @@ public class BootJavaConfig implements InitializingBean {
 		return enabled != null && enabled.booleanValue();
 	}
 	
+	/** Whether types marked as generated (see {@link org.springframework.ide.vscode.boot.java.Annotations#GENERATED_MARKERS}) are excluded */
 	public boolean isExcludeGeneratedSourcesEnabled() {
 		Boolean enabled = settings.getBoolean("boot-java", "exclude-generated-sources", "on");
 		return enabled == null || enabled.booleanValue();
+	}
+
+	/**
+	 * The source files that are left out of indexing and validation, see
+	 * {@code boot-java.exclude-generated-sources.patterns}. Build output folders and generated
+	 * sources are excluded unless the setting says otherwise.
+	 */
+	public ExcludedSourcePaths getExcludedSourcePaths() {
+		return excludedSourcePaths;
+	}
+
+	private static ExcludedSourcePaths parseExcludedSourcePaths(Settings settings) {
+		JsonElement patterns = settings.getRawProperty("boot-java", "exclude-generated-sources", "patterns");
+		return patterns != null && patterns.isJsonArray()
+				? new ExcludedSourcePaths(List.copyOf(settings.getStringSet("boot-java", "exclude-generated-sources", "patterns")))
+				: ExcludedSourcePaths.DEFAULT;
 	}
 
 	public LombokSettings getLombokSettings() {
@@ -227,6 +246,7 @@ public class BootJavaConfig implements InitializingBean {
 	public void handleConfigurationChange(Settings newConfig) {
 		this.settings = newConfig;
 		this.disabledFeatures = parseDisabledFeatures(newConfig);
+		this.excludedSourcePaths = parseExcludedSourcePaths(newConfig);
 		listeners.fire(null);
 	}
 

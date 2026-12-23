@@ -116,6 +116,34 @@ public class SpringIndexerConfigFilesTest {
 	}
 
 	@Test
+	void ignoresConfigFilesInExcludedPaths() throws Exception {
+		Path folder = directory.toPath().resolve("src/main/resources/generated");
+		Path file = folder.resolve("application-gen.properties");
+		String docUri = file.toUri().toASCIIString();
+
+		Files.createDirectories(folder);
+		Files.writeString(file, "server.port=nope\n");
+		try {
+			// excluded by default: folders with "generated" in their name
+			indexer.createDocument(docUri).get(10, TimeUnit.SECONDS);
+			indexer.updateDocument(docUri, "server.port=nope\n", "test").get(10, TimeUnit.SECONDS);
+			assertEquals(Set.of(), codes(configFilesIndexer.getDiagnostics(project), docUri));
+
+			harness.changeConfiguration("{\"boot-java\": {\"exclude-generated-sources\": {\"patterns\": []}}}");
+			indexer.waitOperation().get(10, TimeUnit.SECONDS);
+			assertEquals(Set.of("PROP_VALUE_TYPE_MISMATCH"), codes(configFilesIndexer.getDiagnostics(project), docUri));
+
+			harness.changeConfiguration("{\"boot-java\": {\"exclude-generated-sources\": {\"patterns\": [\"src/main/resources/generated/**\"]}}}");
+			indexer.waitOperation().get(10, TimeUnit.SECONDS);
+			assertEquals(Set.of(), codes(configFilesIndexer.getDiagnostics(project), docUri));
+		}
+		finally {
+			Files.deleteIfExists(file);
+			Files.deleteIfExists(folder);
+		}
+	}
+
+	@Test
 	void updatesDiagnosticsWhenAConfigFileChanges() throws Exception {
 		String propertiesUri = uri("src/main/resources/application.properties");
 

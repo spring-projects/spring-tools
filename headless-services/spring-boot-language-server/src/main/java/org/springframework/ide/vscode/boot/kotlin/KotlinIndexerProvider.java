@@ -36,7 +36,7 @@ public class KotlinIndexerProvider implements SpringIndexerProvider {
 	public SpringIndexer createIndexer(SymbolHandler symbolHandler) {
 		// the very same indexers as for Java files: the Kotlin AST resolves to JDT bindings
 		return new SpringIndexerKotlin(symbolHandler, componentIndexers, config::isKotlinSupportEnabled, config::isScanJavaTestSourcesEnabled,
-				() -> server.getWorkspaceService().getFileObserver());
+				() -> server.getWorkspaceService().getFileObserver(), config::getExcludedSourcePaths, config::isExcludeGeneratedSourcesEnabled);
 	}
 
 }

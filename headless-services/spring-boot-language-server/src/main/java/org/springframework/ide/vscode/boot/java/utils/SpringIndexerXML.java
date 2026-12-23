@@ -22,6 +22,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -63,10 +64,13 @@ public class SpringIndexerXML implements SpringIndexer {
 	private final IndexCache cache;
 	private final JavaProjectFinder projectFinder;
 	
+	private final Supplier<ExcludedSourcePaths> excludedSourcePaths;
+
 	private String[] scanFolders = new String[0];
 
 	public SpringIndexerXML(SymbolHandler handler, Map<String, SpringIndexerXMLNamespaceHandler> namespaceHandler,
-			IndexCache cache, JavaProjectFinder projectFinder) {
+			IndexCache cache, JavaProjectFinder projectFinder, Supplier<ExcludedSourcePaths> excludedSourcePaths) {
+		this.excludedSourcePaths = excludedSourcePaths;
 		this.symbolHandler = handler;
 		this.namespaceHandler = namespaceHandler;
 		this.cache = cache;
@@ -277,6 +281,7 @@ public class SpringIndexerXML implements SpringIndexer {
 	private String[] getFiles(IJavaProject project) throws Exception {
 		long start = System.currentTimeMillis();
 		Path projectPath = new File(project.getLocationUri()).toPath().normalize();
+		ExcludedSourcePaths excluded = excludedSourcePaths.get();
 		String[] xmlFiles = Arrays.stream(scanFolders)
 			.map(folder -> projectPath.resolve(folder).normalize())
 			.filter(folder -> isContainedIn(projectPath, folder))
@@ -291,6 +296,7 @@ public class SpringIndexerXML implements SpringIndexer {
 			})
 			.filter(file -> file.getFileName().toString().endsWith(".xml"))
 			.filter(Files::isRegularFile)
+			.filter(file -> !excluded.matches(project, file))
 			.map(file -> file.toString())
 			.toArray(String[]::new);
 		

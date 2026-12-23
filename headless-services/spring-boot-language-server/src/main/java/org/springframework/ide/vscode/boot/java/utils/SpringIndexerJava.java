@@ -29,10 +29,14 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.BiConsumer;
 import java.util.function.BiFunction;
+import java.util.function.Supplier;
 import java.util.stream.Stream;
 
 import org.apache.commons.io.FileUtils;
 import org.apache.commons.lang3.tuple.Pair;
+import org.eclipse.jdt.core.dom.ASTNode;
+import org.eclipse.jdt.core.dom.ASTVisitor;
+import org.eclipse.jdt.core.dom.AbstractTypeDeclaration;
 import org.eclipse.jdt.core.dom.CompilationUnit;
 import org.eclipse.jdt.core.dom.FileASTRequestor;
 import org.eclipse.lsp4j.Diagnostic;
@@ -79,7 +83,7 @@ public class SpringIndexerJava implements SpringIndexer {
 
 	// whenever the implementation of the indexer changes in a way that the stored data in the cache is no longer valid,
 	// we need to change the generation - this will result in a re-indexing due to no up-to-date cache data being found
-	private static final String GENERATION = "GEN-42";
+	private static final String GENERATION = "GEN-43";
 	private static final String INDEX_FILES_TASK_ID = "index-java-source-files-task-";
 
 	private final SymbolHandler symbolHandler;
@@ -88,6 +92,7 @@ public class SpringIndexerJava implements SpringIndexer {
 	private final JavaProjectFinder projectFinder;
 	private final ProgressService progressService;
 	private final CompilationUnitCache cuCache;
+	private final Supplier<ExcludedSourcePaths> excludedSourcePaths;
 	
 	private boolean scanTestJavaSources = false;
 	private int scanChunkSize = 1000;
@@ -102,7 +107,9 @@ public class SpringIndexerJava implements SpringIndexer {
 	public SpringIndexerJava(SymbolHandler symbolHandler, SpringComponentIndexer[] componentIndexers, IndexCache cache,
 			JavaProjectFinder projectFinder, ProgressService progressService, JdtReconciler jdtReconciler,
 			BiFunction<TextDocument, BiConsumer<String, Diagnostic>, IProblemCollector> problemCollectorCreator,
-			JsonObject validationSeveritySettings, CompilationUnitCache cuCache) {
+			JsonObject validationSeveritySettings, CompilationUnitCache cuCache,
+			Supplier<ExcludedSourcePaths> excludedSourcePaths) {
+		this.excludedSourcePaths = excludedSourcePaths;
 		
 		this.symbolHandler = symbolHandler;
 		this.cacheHelper = new SpringIndexerJavaCacheHelper(cache, GENERATION, validationSeveritySettings);
@@ -170,6 +177,47 @@ public class SpringIndexerJava implements SpringIndexer {
 		updatePropertyFiles(project, updatedDocs);
 	}
 	
+	/**
+	 * Indexes the files again that depend on the types in the excluded files, for example on a
+	 * constant in a generated class. The excluded files are only parsed for the types they declare.
+	 */
+	@Override
+	public void excludedFilesChanged(IJavaProject project, DocumentDescriptor[] excludedDocs) throws Exception {
+		String[] files = Arrays.stream(excludedDocs)
+				.filter(doc -> doc.getDocURI().endsWith(".java") && shouldProcessDocument(project, doc.getDocURI()))
+				.map(DocumentDescriptor::getFile)
+				.filter(file -> new File(file).isFile())
+				.toArray(String[]::new);
+
+		if (files.length == 0) {
+			return;
+		}
+
+		Set<QualifiedTypeName> changedTypes = new HashSet<>();
+		FileASTRequestor requestor = new FileASTRequestor() {
+			@Override
+			public void acceptAST(String sourceFilePath, CompilationUnit cu) {
+				cu.accept(new ASTVisitor() {
+					@Override
+					public void preVisit(ASTNode node) {
+						if (node instanceof AbstractTypeDeclaration type && type.resolveBinding() != null) {
+							changedTypes.add(QualifiedTypeName.of(type.resolveBinding().getQualifiedName()));
+						}
+					}
+				});
+			}
+		};
+
+		ASTParserCleanupEnabled parser = SpringIndexerJavaParserUtils.createParser(project, new AnnotationHierarchies(), true);
+		try {
+			parser.createASTs(files, null, new String[0], requestor, null);
+		} finally {
+			parser.cleanup();
+		}
+
+		scanAffectedFiles(project, changedTypes, Set.of(files), Set.of());
+	}
+
 	private void updateJavaFiles(IJavaProject project, DocumentDescriptor[] updatedDocs) throws Exception {
 		if (updatedDocs != null) {
 			DocumentDescriptor[] docs = cacheHelper.filterDocumentsNeedingRefresh(project, updatedDocs, this::shouldProcessDocument);
@@ -459,6 +507,10 @@ public class SpringIndexerJava implements SpringIndexer {
 		else {
 			// continue scanning everything
 
+			// forget about the files that are not part of the project's index anymore, they would be
+			// indexed again as soon as something they depend on changes
+			this.dependencyTracker.removeProject(project);
+
 			result = new SpringIndexerJavaScanResult(project, javaFiles);
 			ReconcilingIndex reconcilingIndex = new ReconcilingIndex();
 
@@ -557,6 +609,7 @@ public class SpringIndexerJava implements SpringIndexer {
 			.flatMap(this::walkFolder)
 			.filter(path -> isInterestedIn(path.getFileName().toString()))
 			.filter(Files::isRegularFile)
+			.filter(path -> !excludedSourcePaths.get().matches(project, path))
 			.map(path -> path.toAbsolutePath().toString())
 			.toArray(String[]::new);
 	}
@@ -593,7 +646,9 @@ public class SpringIndexerJava implements SpringIndexer {
 		for (IJavaProject project : projectFinder.all()) {
 			Path[] testJavaFiles = IClasspathUtil.getProjectTestJavaSources(project.getClasspath()).flatMap(this::walkFolder)
 			.filter(path -> path.getFileName().toString().endsWith(".java"))
-			.filter(Files::isRegularFile).toArray(Path[]::new);
+			.filter(Files::isRegularFile)
+			.filter(path -> !excludedSourcePaths.get().matches(project, path))
+			.toArray(Path[]::new);
 			
 			try {
 				for (Path path : testJavaFiles) {

@@ -25,6 +25,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -77,9 +78,11 @@ public class SpringFactoriesIndexer implements SpringIndexer {
 	
 	private final SymbolHandler symbolHandler;
 	private final IndexCache cache;
+	private final Supplier<ExcludedSourcePaths> excludedSourcePaths;
 	
-	public SpringFactoriesIndexer(SymbolHandler symbolHandler, IndexCache cache) {
+	public SpringFactoriesIndexer(SymbolHandler symbolHandler, IndexCache cache, Supplier<ExcludedSourcePaths> excludedSourcePaths) {
 		super();
+		this.excludedSourcePaths = excludedSourcePaths;
 		this.symbolHandler = symbolHandler;
 		this.cache = cache;
 	}
@@ -301,6 +304,7 @@ public class SpringFactoriesIndexer implements SpringIndexer {
 					}
 				})
 				.filter(p -> p.toString().endsWith(".factories"))
+				.filter(p -> !excludedSourcePaths.get().matches(project, p))
 				.collect(Collectors.toList());
 		} catch (Exception e) {
 			log.error("", e);

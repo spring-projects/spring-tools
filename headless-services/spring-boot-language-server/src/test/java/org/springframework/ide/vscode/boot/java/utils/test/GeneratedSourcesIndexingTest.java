@@ -17,6 +17,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
@@ -71,6 +73,25 @@ public class GeneratedSourcesIndexingTest {
 			}
 			""";
 
+	private static final String IN_GENERATED_FOLDER_TYPE = "example.application.generated.InGeneratedFolder";
+
+	private static final String IN_GENERATED_FOLDER_SOURCE = """
+			package example.application.generated;
+
+			import org.springframework.context.annotation.Bean;
+			import org.springframework.context.annotation.Configuration;
+
+			@Configuration
+			public class InGeneratedFolder {
+
+				@Bean
+				public String folderBean() {
+					return "folder";
+				}
+
+			}
+			""";
+
 	@Autowired private BootLanguageServerHarness harness;
 	@Autowired private JavaProjectFinder projectFinder;
 	@Autowired private SpringSymbolIndex indexer;
@@ -78,6 +99,9 @@ public class GeneratedSourcesIndexingTest {
 
 	private Path generatedFile;
 	private String generatedDocUri;
+	private Path inGeneratedFolderFile;
+	private final List<Path> additionalFiles = new ArrayList<>();
+	private String inGeneratedFolderDocUri;
 
 	@BeforeEach
 	public void setup() throws Exception {
@@ -92,12 +116,45 @@ public class GeneratedSourcesIndexingTest {
 
 		Files.writeString(generatedFile, GENERATED_SOURCE);
 		indexer.createDocument(generatedDocUri).get(5, TimeUnit.SECONDS);
+
+		inGeneratedFolderFile = directory.toPath().resolve("src/main/java/example/application/generated/InGeneratedFolder.java");
+		inGeneratedFolderDocUri = inGeneratedFolderFile.toUri().toASCIIString();
+
+		Files.createDirectories(inGeneratedFolderFile.getParent());
+		Files.writeString(inGeneratedFolderFile, IN_GENERATED_FOLDER_SOURCE);
+		indexer.createDocument(inGeneratedFolderDocUri).get(5, TimeUnit.SECONDS);
 	}
 
 	@AfterEach
 	public void tearDown() throws Exception {
 		// the language server (and its settings) is discarded after every test, the file in the shared test project is not
 		Files.deleteIfExists(generatedFile);
+		Files.deleteIfExists(inGeneratedFolderFile);
+		for (Path file : additionalFiles) {
+			Files.deleteIfExists(file);
+		}
+		Files.deleteIfExists(inGeneratedFolderFile.getParent());
+	}
+
+	@Test
+	void testSourcesInGeneratedFoldersExcludedByDefault() throws Exception {
+		assertEquals(0, springIndex.getBeansOfDocument(inGeneratedFolderDocUri).length);
+		assertEquals(0, indexer.getSymbols(inGeneratedFolderDocUri).size());
+		assertFalse(containsStereotypeElement(IN_GENERATED_FOLDER_TYPE));
+	}
+
+	@Test
+	void testExcludedPathsFollowThePatternsSetting() throws Exception {
+		setExcludePatterns("[]");
+
+		List<String> beanNames = Arrays.stream(springIndex.getBeansOfDocument(inGeneratedFolderDocUri)).map(Bean::getName).toList();
+		assertTrue(beanNames.contains("folderBean"), "beans: " + beanNames);
+		assertTrue(containsStereotypeElement(IN_GENERATED_FOLDER_TYPE));
+
+		setExcludePatterns("[\"src/main/java/example/application/generated/**\"]");
+
+		assertEquals(0, springIndex.getBeansOfDocument(inGeneratedFolderDocUri).length);
+		assertFalse(containsStereotypeElement(IN_GENERATED_FOLDER_TYPE));
 	}
 
 	@Test
@@ -125,8 +182,93 @@ public class GeneratedSourcesIndexingTest {
 		assertFalse(containsStereotypeElement(GENERATED_TYPE));
 	}
 
+	@Test
+	void testFilesThatDependOnAnExcludedFileAreIndexedAgainWhenItChanges() throws Exception {
+		Path generatedPaths = inGeneratedFolderFile.resolveSibling("GeneratedPaths.java");
+		Path controller = generatedFile.resolveSibling("UsesGeneratedPaths.java");
+
+		writeAndIndex(generatedPaths, pathsSource("example.application.generated", "GeneratedPaths", "/one"));
+		writeAndIndex(controller, controllerSource("example.application", "UsesGeneratedPaths", "example.application.generated.GeneratedPaths"));
+		assertTrue(hasMapping(controller, "/one"));
+
+		writeAndIndex(generatedPaths, pathsSource("example.application.generated", "GeneratedPaths", "/two"));
+		assertTrue(hasMapping(controller, "/two"));
+		assertFalse(hasMapping(controller, "/one"));
+
+		// the excluded file itself is still not indexed
+		assertFalse(containsStereotypeElement("example.application.generated.GeneratedPaths"));
+	}
+
+	@Test
+	void testExcludedFileStaysOutOfTheIndexWhenAFileItDependsOnChanges() throws Exception {
+		Path paths = generatedFile.resolveSibling("RegularPaths.java");
+		Path controller = inGeneratedFolderFile.resolveSibling("ExcludedController.java");
+
+		setExcludePatterns("[]");
+		writeAndIndex(paths, pathsSource("example.application", "RegularPaths", "/one"));
+		writeAndIndex(controller, controllerSource("example.application.generated", "ExcludedController", "example.application.RegularPaths"));
+		assertTrue(hasMapping(controller, "/one"));
+
+		setExcludePatterns("[\"**/generated/**\"]");
+		assertFalse(hasMapping(controller, "/one"));
+
+		writeAndIndex(paths, pathsSource("example.application", "RegularPaths", "/two"));
+		assertFalse(hasMapping(controller, "/two"));
+		assertEquals(0, springIndex.getBeansOfDocument(controller.toUri().toASCIIString()).length);
+	}
+
+	private void writeAndIndex(Path file, String source) throws Exception {
+		boolean isNew = !additionalFiles.contains(file);
+		if (isNew) {
+			additionalFiles.add(file);
+		}
+
+		Files.writeString(file, source);
+		if (!isNew) {
+			// make sure that the change is seen as one, even within the resolution of the timestamps
+			Files.setLastModifiedTime(file, FileTime.fromMillis(System.currentTimeMillis() + 5000));
+		}
+		indexer.updateDocuments(new String[] { file.toUri().toASCIIString() }, "test").get(10, TimeUnit.SECONDS);
+	}
+
+	private boolean hasMapping(Path file, String path) {
+		return indexer.getSymbols(file.toUri().toASCIIString()).stream().anyMatch(symbol -> symbol.getName().contains("@" + path + " "));
+	}
+
+	private static String pathsSource(String packageName, String name, String path) {
+		return """
+				package %s;
+
+				public class %s {
+					public static final String PATH = "%s";
+				}
+				""".formatted(packageName, name, path);
+	}
+
+	private static String controllerSource(String packageName, String name, String pathsType) {
+		return """
+				package %s;
+
+				import org.springframework.web.bind.annotation.GetMapping;
+				import org.springframework.web.bind.annotation.RestController;
+
+				@RestController
+				public class %s {
+					@GetMapping(%s.PATH)
+					public String get() {
+						return "";
+					}
+				}
+				""".formatted(packageName, name, pathsType);
+	}
+
 	private void setExcludeGeneratedSources(boolean exclude) throws Exception {
 		harness.changeConfiguration("{\"boot-java\": {\"exclude-generated-sources\": {\"on\": " + exclude + "}}}");
+		indexer.waitOperation().get(10, TimeUnit.SECONDS);
+	}
+
+	private void setExcludePatterns(String patterns) throws Exception {
+		harness.changeConfiguration("{\"boot-java\": {\"exclude-generated-sources\": {\"patterns\": " + patterns + "}}}");
 		indexer.waitOperation().get(10, TimeUnit.SECONDS);
 	}
 

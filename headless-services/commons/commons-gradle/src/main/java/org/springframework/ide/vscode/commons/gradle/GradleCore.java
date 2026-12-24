@@ -12,7 +12,6 @@ package org.springframework.ide.vscode.commons.gradle;
 
 import java.io.File;
 import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.Comparator;
@@ -72,7 +71,6 @@ public class GradleCore {
 	static final String GRADLE_SETTINGS_FILE = "settings.gradle";
 	static final String GRADLE_KTS_SETTINGS_FILE = "settings.gradle.kts";
 
-	private static final String WRAPPER_PROPERTIES = "gradle/wrapper/gradle-wrapper.properties";
 
 	/**
 	 * @return the build file of the project in the directory, if there is one
@@ -166,11 +164,8 @@ public class GradleCore {
 			 */
 			((DefaultGradleConnector) gradleConnector).daemonMaxIdleTime(1, TimeUnit.SECONDS);
 			configuration.configure(gradleConnector);
-			if (Files.exists(root.toPath().resolve(WRAPPER_PROPERTIES))) {
-				gradleConnector.useBuildDistribution();
-			} else {
-				gradleConnector.useGradleVersion("8.5");
-			}
+			// the Gradle version of the wrapper of the build, or the version of the Tooling API if the build has none
+			gradleConnector.useBuildDistribution();
 			connection = gradleConnector.connect();
 			return new GradleBuildModel(connection.getModel(IdeaProject.class), connection.getModel(BuildEnvironment.class));
 		} catch (GradleConnectionException e) {

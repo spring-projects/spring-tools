@@ -452,6 +452,22 @@ public class GradleProjectTest {
         assertTrue(cache.all().isEmpty());
     }
 
+    /** a build without a wrapper is run by the Gradle version of the Tooling API */
+    @Test
+    void buildWithoutWrapper(@org.junit.jupiter.api.io.TempDir Path tmp) throws Exception {
+        writeFile(tmp.resolve("settings.gradle"), "rootProject.name = 'no-wrapper'\n");
+        writeFile(tmp.resolve("build.gradle"), "apply plugin: 'java'\n\nrepositories {\n    mavenCentral()\n}\n\ndependencies {\n    implementation 'org.slf4j:slf4j-api:2.0.17'\n}\n");
+        writeFile(tmp.resolve("src/main/java/Main.java"), "public class Main {\n}\n");
+        GradleProjectCache cache = createProjectCache();
+        assertTrue(cache.discoverProjects(tmp.toFile()));
+
+        assertTrue(cache.loadFailures().isEmpty(), () -> cache.loadFailures().toString());
+        GradleJavaProject project = cache.project(tmp.toFile());
+        assertTrue(project.getClasspath().getClasspathEntries().stream().anyMatch(cpe -> cpe.getPath().contains("slf4j-api")));
+        GradleProjectClasspath classpath = (GradleProjectClasspath) project.getClasspath().delegate();
+        assertEquals(org.gradle.util.GradleVersion.current().getVersion(), classpath.getGradleVersion());
+    }
+
     private static void writeFile(Path file, String content) throws IOException {
         java.nio.file.Files.createDirectories(file.getParent());
         java.nio.file.Files.writeString(file, content);

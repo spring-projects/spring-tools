@@ -17,7 +17,6 @@ import java.util.Map;
 import org.eclipse.jdt.core.dom.AST;
 import org.eclipse.jdt.core.dom.ASTNode;
 import org.eclipse.jdt.core.dom.Assignment;
-import org.eclipse.jdt.core.dom.Annotation;
 import org.eclipse.jdt.core.dom.Block;
 import org.eclipse.jdt.core.dom.CompilationUnit;
 import org.eclipse.jdt.core.dom.ExpressionStatement;
@@ -156,15 +155,15 @@ public class InjectBeanConstructorRefactoring {
 
 		// Step 1: Add private final field
 		Type fieldType = beanType.toType(ast);
-		ConstructorAction action = constructorAction(targetClass);
-		if (action == ConstructorAction.UNSUPPORTED) {
+		ConstructorSelection selection = selectConstructor(targetClass);
+		if (selection.action() == ConstructorAction.UNSUPPORTED) {
 			return null;
 		}
 		FieldDeclaration newField = addField(rewrite, ast, targetClass, fieldType);
 
 		// Step 2: Find or create constructor and add parameter + assignment
-		if (action == ConstructorAction.EDIT) {
-			MethodDeclaration constructor = findConstructor(targetClass);
+		if (selection.action() == ConstructorAction.EDIT) {
+			MethodDeclaration constructor = selection.constructor();
 			if (constructor == null) {
 				Type ctorParamType = beanType.toType(ast);
 				createConstructor(rewrite, ast, targetClass, ctorParamType, newField);
@@ -261,61 +260,52 @@ public class InjectBeanConstructorRefactoring {
 
 	// == == == == == Constructor == == == == ==
 
-	private static MethodDeclaration findConstructor(TypeDeclaration typeDecl) {
-		for (MethodDeclaration method : typeDecl.getMethods()) {
-			if (method.isConstructor()) {
-				return method;
-			}
-		}
-		return null;
-	}
-
-	/**
-	 * Whether constructor injection can safely be offered for this Lombok configuration.
-	 * Mixed source/generated constructors and unsupported generated constructor combinations
-	 * require more than a field-only edit and are intentionally not handled here.
-	 */
 	public static boolean supportsBeanInjection(TypeDeclaration typeDecl) {
-		return constructorAction(typeDecl) != ConstructorAction.UNSUPPORTED;
+		return selectConstructor(typeDecl).action() != ConstructorAction.UNSUPPORTED;
 	}
 
 	private enum ConstructorAction { EDIT, FIELD_ONLY, UNSUPPORTED }
 
-	// Constructor generation depends on the class annotations, independently of indexing preferences.
+	private record ConstructorSelection(ConstructorAction action, MethodDeclaration constructor) {
+		private static final ConstructorSelection FIELD_ONLY = new ConstructorSelection(ConstructorAction.FIELD_ONLY, null);
+		private static final ConstructorSelection UNSUPPORTED = new ConstructorSelection(ConstructorAction.UNSUPPORTED, null);
+	}
+
 	private static final LombokSettings LOMBOK = new LombokSettings(true, false, false);
 
-	private static ConstructorAction constructorAction(TypeDeclaration typeDecl) {
-		// A new blank final field cannot be initialized by an ordinary no-args constructor.
-		// A forced no-args constructor can leave that dependency null instead.
-		for (Object modifier : typeDecl.modifiers()) {
-			if (modifier instanceof Annotation annotation
-					&& LombokConstructors.NO_ARGS_CONSTRUCTOR.equals(ASTUtils.getAnnotationType(annotation))) {
-				return ConstructorAction.UNSUPPORTED;
-			}
-		}
-		List<GeneratedConstructor> generated = LombokConstructors.of(typeDecl, LOMBOK);
-		if (generated.isEmpty()) {
-			return ConstructorAction.EDIT;
-		}
-		if (generated.size() != 1 || !initializesNewField(generated.get(0))) {
-			return ConstructorAction.UNSUPPORTED;
-		}
+	private static ConstructorSelection selectConstructor(TypeDeclaration typeDecl) {
+		MethodDeclaration declared = null;
+		int declaredCount = 0;
 		for (MethodDeclaration method : typeDecl.getMethods()) {
 			if (method.isConstructor()) {
-				return ConstructorAction.UNSUPPORTED;
+				if (ASTUtils.isAutowired(ASTUtils.getAnnotations(method))) {
+					return new ConstructorSelection(ConstructorAction.EDIT, method);
+				}
+				declared = method;
+				declaredCount++;
 			}
 		}
-		return ConstructorAction.FIELD_ONLY;
+
+		List<GeneratedConstructor> generated = LombokConstructors.of(typeDecl, LOMBOK);
+		for (GeneratedConstructor constructor : generated) {
+			if (ASTUtils.isAutowired(constructor.annotations())) {
+				return generatedSelection(constructor);
+			}
+		}
+
+		if (declaredCount + generated.size() > 1) {
+			return ConstructorSelection.UNSUPPORTED;
+		}
+		// With no constructors, EDIT creates the first one.
+		return generated.isEmpty() ? new ConstructorSelection(ConstructorAction.EDIT, declared)
+				: generatedSelection(generated.get(0));
 	}
 
-	private static boolean initializesNewField(GeneratedConstructor constructor) {
-		String origin = constructor.origin();
-		return LombokConstructors.REQUIRED_ARGS_CONSTRUCTOR.equals(origin)
-				|| LombokConstructors.ALL_ARGS_CONSTRUCTOR.equals(origin)
-				|| LombokConstructors.DATA.equals(origin)
-				|| LombokConstructors.VALUE.equals(origin);
+	private static ConstructorSelection generatedSelection(GeneratedConstructor constructor) {
+		// All modeled constructors except @NoArgsConstructor include a new blank final field.
+		return LombokConstructors.NO_ARGS_CONSTRUCTOR.equals(constructor.origin())
+				? ConstructorSelection.UNSUPPORTED : ConstructorSelection.FIELD_ONLY;
 	}
-
 
 	@SuppressWarnings("unchecked")
 	private void createConstructor(ASTRewrite rewrite, AST ast, TypeDeclaration typeDecl,

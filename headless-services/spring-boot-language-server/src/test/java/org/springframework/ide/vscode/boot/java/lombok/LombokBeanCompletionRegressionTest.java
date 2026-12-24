@@ -267,7 +267,7 @@ public class LombokBeanCompletionRegressionTest {
 	}
 
 	@Test
-	void lombokMixedAutowiredConstructorSuppressesCompletion() throws Exception {
+	void editsDeclaredAutowiredConstructor() throws Exception {
 		String content = """
 					package com.example.lombok;
 
@@ -283,6 +283,10 @@ public class LombokBeanCompletionRegressionTest {
 
 						private ApplicationEventPublisher publisher;
 
+						public AllArgsPublisher(int legacyId) {
+							throw new UnsupportedOperationException();
+						}
+
 						@Autowired
 						public AllArgsPublisher() {
 						}
@@ -296,9 +300,50 @@ public class LombokBeanCompletionRegressionTest {
 		Editor editor = harness.newEditor(LanguageId.JAVA, content,
 					directory.toPath().resolve("src/main/java/com/example/lombok/AllArgsPublisher.java").toUri().toString());
 
-		List<CompletionItem> completions = editor.getCompletions();
+		String result = applyDependency(editor);
+		assertTrue(result.contains("AllArgsPublisher(int legacyId)"), result);
+		assertTrue(result.contains("AllArgsPublisher(SomeDependency someDependency)"), result);
+		assertTrue(result.contains("this.someDependency = someDependency;"), result);
+	}
 
-		assertFalse(completions.stream().anyMatch(c -> "someDependency".equals(c.getLabel())));
+	private String applyDependency(Editor editor) throws Exception {
+		editor.apply(editor.getCompletions().stream()
+				.filter(item -> "someDependency".equals(item.getLabel())).findFirst().orElseThrow());
+		return editor.getText();
+	}
+
+	@Test
+	void generatedAutowiredConstructorTakesPrecedence() throws Exception {
+		assertFieldOnly("@lombok.RequiredArgsConstructor(onConstructor_ = @Autowired)\n@lombok.AllArgsConstructor");
+	}
+
+	@Test
+	void builderGeneratesConstructor() throws Exception {
+		assertFieldOnly("@lombok.Builder");
+	}
+
+	private void assertFieldOnly(String annotations) throws Exception {
+		String content = """
+				package com.example.lombok;
+
+				import org.springframework.beans.factory.annotation.Autowired;
+				import org.springframework.stereotype.Component;
+
+				@Component
+				%s
+				public class AllArgsPublisher {
+					private String name;
+
+					public void publish() {
+						someDep<*>
+					}
+				}
+				""".formatted(annotations);
+		Editor editor = harness.newEditor(LanguageId.JAVA, content,
+				directory.toPath().resolve("src/main/java/com/example/lombok/AllArgsPublisher.java").toUri().toString());
+		String result = applyDependency(editor);
+		assertTrue(result.contains("private final SomeDependency someDependency;"), result);
+		assertFalse(result.contains("AllArgsPublisher("), result);
 	}
 
 	@Test

@@ -33,6 +33,10 @@ import org.eclipse.jdt.core.dom.rewrite.ASTRewrite;
 import org.eclipse.jdt.core.dom.rewrite.ListRewrite;
 import org.eclipse.jface.text.Document;
 import org.eclipse.text.edits.TextEdit;
+import org.springframework.ide.vscode.boot.java.utils.ASTUtils;
+import org.springframework.ide.vscode.boot.java.lombok.LombokConstructors;
+import org.springframework.ide.vscode.boot.java.lombok.LombokConstructors.GeneratedConstructor;
+import org.springframework.ide.vscode.boot.java.lombok.LombokSettings;
 
 /**
  * A self-contained JDT-based refactoring that injects a Spring bean into a class
@@ -151,18 +155,24 @@ public class InjectBeanConstructorRefactoring {
 
 		// Step 1: Add private final field
 		Type fieldType = beanType.toType(ast);
+		ConstructorSelection selection = selectConstructor(targetClass);
+		if (selection.action() == ConstructorAction.UNSUPPORTED) {
+			return null;
+		}
 		FieldDeclaration newField = addField(rewrite, ast, targetClass, fieldType);
 
 		// Step 2: Find or create constructor and add parameter + assignment
-		MethodDeclaration constructor = findConstructor(targetClass);
-		if (constructor == null) {
-			Type ctorParamType = beanType.toType(ast);
-			createConstructor(rewrite, ast, targetClass, ctorParamType, newField);
-		} else {
-			Type ctorParamType = beanType.toType(ast);
-			addParameterToConstructor(rewrite, ast, constructor, ctorParamType);
-			if (addFieldAssignment) {
-				addFieldAssignment(rewrite, ast, constructor);
+		if (selection.action() == ConstructorAction.EDIT) {
+			MethodDeclaration constructor = selection.constructor();
+			if (constructor == null) {
+				Type ctorParamType = beanType.toType(ast);
+				createConstructor(rewrite, ast, targetClass, ctorParamType, newField);
+			} else {
+				Type ctorParamType = beanType.toType(ast);
+				addParameterToConstructor(rewrite, ast, constructor, ctorParamType);
+				if (addFieldAssignment) {
+					addFieldAssignment(rewrite, ast, constructor);
+				}
 			}
 		}
 
@@ -250,13 +260,51 @@ public class InjectBeanConstructorRefactoring {
 
 	// == == == == == Constructor == == == == ==
 
-	private static MethodDeclaration findConstructor(TypeDeclaration typeDecl) {
+	public static boolean supportsBeanInjection(TypeDeclaration typeDecl) {
+		return selectConstructor(typeDecl).action() != ConstructorAction.UNSUPPORTED;
+	}
+
+	private enum ConstructorAction { EDIT, FIELD_ONLY, UNSUPPORTED }
+
+	private record ConstructorSelection(ConstructorAction action, MethodDeclaration constructor) {
+		private static final ConstructorSelection FIELD_ONLY = new ConstructorSelection(ConstructorAction.FIELD_ONLY, null);
+		private static final ConstructorSelection UNSUPPORTED = new ConstructorSelection(ConstructorAction.UNSUPPORTED, null);
+	}
+
+	private static final LombokSettings LOMBOK = new LombokSettings(true, false, false);
+
+	private static ConstructorSelection selectConstructor(TypeDeclaration typeDecl) {
+		MethodDeclaration declared = null;
+		int declaredCount = 0;
 		for (MethodDeclaration method : typeDecl.getMethods()) {
 			if (method.isConstructor()) {
-				return method;
+				if (ASTUtils.isAutowired(ASTUtils.getAnnotations(method))) {
+					return new ConstructorSelection(ConstructorAction.EDIT, method);
+				}
+				declared = method;
+				declaredCount++;
 			}
 		}
-		return null;
+
+		List<GeneratedConstructor> generated = LombokConstructors.of(typeDecl, LOMBOK);
+		for (GeneratedConstructor constructor : generated) {
+			if (ASTUtils.isAutowired(constructor.annotations())) {
+				return generatedSelection(constructor);
+			}
+		}
+
+		if (declaredCount + generated.size() > 1) {
+			return ConstructorSelection.UNSUPPORTED;
+		}
+		// With no constructors, EDIT creates the first one.
+		return generated.isEmpty() ? new ConstructorSelection(ConstructorAction.EDIT, declared)
+				: generatedSelection(generated.get(0));
+	}
+
+	private static ConstructorSelection generatedSelection(GeneratedConstructor constructor) {
+		// All modeled constructors except @NoArgsConstructor include a new blank final field.
+		return LombokConstructors.NO_ARGS_CONSTRUCTOR.equals(constructor.origin())
+				? ConstructorSelection.UNSUPPORTED : ConstructorSelection.FIELD_ONLY;
 	}
 
 	@SuppressWarnings("unchecked")

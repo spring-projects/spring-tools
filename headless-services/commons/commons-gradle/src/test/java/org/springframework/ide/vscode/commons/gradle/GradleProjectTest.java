@@ -155,8 +155,20 @@ public class GradleProjectTest {
             List<File> nonSystemClasspathEntries = IClasspathUtil.getBinaryRoots(cachedProject.getClasspath(), (cpe) -> !cpe.isSystem());
             assertEquals(74, nonSystemClasspathEntries.size());
 
+            Set<Classpath.CPE> entriesBefore = Set.copyOf(cachedProject.getClasspath().getClasspathEntries());
+            Object jreBefore = cachedProject.getClasspath().getJre();
             fileObserver.notifyFileChanged(gradleFile.toURI().toASCIIString());
-            assertNull(projectChanged[0]);
+            // an unchanged build file is no change of the project; if it is one anyway, tell what differs
+            assertNull(projectChanged[0], () -> {
+                try {
+                    Set<Classpath.CPE> entriesAfter = Set.copyOf(cachedProject.getClasspath().getClasspathEntries());
+                    return "removed: " + entriesBefore.stream().filter(e -> !entriesAfter.contains(e)).toList()
+                            + ", added: " + entriesAfter.stream().filter(e -> !entriesBefore.contains(e)).toList()
+                            + ", jre: " + jreBefore + " -> " + cachedProject.getClasspath().getJre();
+                } catch (Exception e) {
+                    return e.toString();
+                }
+            });
 
             writeFile(gradleFile.toPath(), Files.readString(testProjectPath.resolve("build.newgradle")));
             fileObserver.notifyFileChanged(gradleFile.toURI().toASCIIString());

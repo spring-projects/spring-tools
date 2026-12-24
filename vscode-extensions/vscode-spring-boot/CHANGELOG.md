@@ -2,6 +2,8 @@
 
 #### all fixes and improvements in detail
 
+* _(Spring Boot)_ Go to definition for property keys only works for simple `@Value` and `@ConditionalOnProperty` cases [#2145](https://github.com/spring-projects/spring-tools/issues/2145)
+* _(Spring Boot)_ add preference to control indexing of generated sources [#2143](https://github.com/spring-projects/spring-tools/issues/2143)
 * _(Spring Boot)_ Live data over JMX fails with JSONException: JSONObject["mappings"] not found when app uses spring-cloud-starter-bootstrap [#2137](https://github.com/spring-projects/spring-tools/issues/2137)
 * _(Spring Boot)_ [structure view] do not include generated sources [#2136](https://github.com/spring-projects/spring-tools/issues/2136)
 * _(Spring Boot)_ Separate Structure view and Lombok settings from main Spring settings [#2129](https://github.com/spring-projects/spring-tools/issues/2129)
@@ -9,6 +11,7 @@
 * _(Spring Boot)_ [structure view] show event listeners below domain events [#2110](https://github.com/spring-projects/spring-tools/issues/2110)
 * _(Spring Boot)_ add code lens for event listeners [#2109](https://github.com/spring-projects/spring-tools/issues/2109)
 * _(Spring Boot)_ add support for Kotlin [#2085](https://github.com/spring-projects/spring-tools/issues/2085)
+* _(Spring Boot)_ find references to property keys in SpEL expressions [#1414](https://github.com/spring-projects/spring-tools/issues/1414)
 
 ## 2026-12-09 (5.5.0 RELEASE, incl. language servers version 2.5.0)
 

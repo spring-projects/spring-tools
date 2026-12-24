@@ -485,7 +485,7 @@ public class GradleProjectTest {
         assertTrue(lib.isJavaContent());
         assertTrue(Classpath.isWorkspaceProjectDependency(lib));
         // the own sources stay the project's own
-        assertTrue(app.getClasspath().getClasspathEntries().stream().anyMatch(cpe -> Classpath.isSource(cpe) && cpe.isOwn() && cpe.getPath().endsWith("app/src/main/java")));
+        assertTrue(app.getClasspath().getClasspathEntries().stream().anyMatch(cpe -> Classpath.isSource(cpe) && cpe.isOwn() && Paths.get(cpe.getPath()).endsWith(Paths.get("app", "src", "main", "java"))));
     }
 
 }

@@ -403,8 +403,12 @@ public class JdtLsProjectCache implements InitializableJavaProjectsService, Serv
 								return;
 							}
 							newProject = IS_JANDEX_INDEX
-									? new JavaProject(getFileObserver(), projectUri, classpath,
-											JdtLsProjectCache.this, projectBuild)
+									? new JavaProject(getFileObserver(), projectUri, classpath, JdtLsProjectCache.this) {
+										@Override
+										public IProjectBuild getProjectBuild() {
+											return projectBuild;
+										}
+									}
 									: new JdtLsJavaProject(server.getClient(), projectUri, classpath, JdtLsProjectCache.this, projectBuild);
 							newProject.setJavaCoreOptions(event.javaCoreOptions);
 							table.put(uri, newProject);

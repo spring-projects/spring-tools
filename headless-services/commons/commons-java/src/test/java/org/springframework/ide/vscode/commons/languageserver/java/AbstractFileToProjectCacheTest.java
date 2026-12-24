@@ -93,6 +93,31 @@ class AbstractFileToProjectCacheTest {
 	}
 
 	@Test
+	void clearRemovesAllProjectsAndLoadFailures() throws Exception {
+		File buildFile = buildFile("project");
+		IJavaProject project = cache.project(buildFile);
+		File brokenBuildFile = buildFile("broken-project");
+		cache.broken = true;
+		cache.project(brokenBuildFile);
+		cache.broken = false;
+
+		cache.clear();
+
+		assertTrue(cache.all().isEmpty());
+		assertTrue(cache.loadFailures().isEmpty());
+		assertEquals(List.of(project), deletedProjects);
+
+		// the projects are loaded again when they are discovered again, also the one that failed to load
+		IJavaProject projectAgain = cache.project(buildFile);
+		assertNotNull(projectAgain);
+		assertNotNull(cache.project(brokenBuildFile));
+		assertEquals(3, createdProjects.size());
+		// a file change is for the new project only
+		fileObserver.notifyFileChanged(buildFile.toURI().toASCIIString());
+		assertEquals(List.of(projectAgain), changedProjects);
+	}
+
+	@Test
 	void buildFileWhoseModelCannotBeLoadedHasNoProject() throws Exception {
 		File buildFile = buildFile("broken-project");
 		cache.broken = true;
@@ -250,6 +275,11 @@ class AbstractFileToProjectCacheTest {
 			IJavaProject project = mock(IJavaProject.class);
 			loadModel(project);
 			return project;
+		}
+
+		@Override
+		public boolean discoverProjects(File directory) {
+			return false;
 		}
 
 		@Override

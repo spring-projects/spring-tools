@@ -22,15 +22,13 @@ public abstract class AbstractJavaProject implements IJavaProject, Disposable {
 
 	private final IClasspath classpath;
 	private final URI uri;
-	private final IProjectBuild projectBuild;
 	private Map<String, String> javaCoreOptions = Collections.emptyMap();
 
 	private ClasspathIndex index;
 
-	public AbstractJavaProject(URI uri, IClasspath classpath, IProjectBuild projectBuild) {
+	public AbstractJavaProject(URI uri, IClasspath classpath) {
 		this.uri = uri;
 		this.classpath = classpath;
-		this.projectBuild = projectBuild;
 	}
 	@Override
 	public IClasspath getClasspath() {
@@ -84,11 +82,6 @@ public abstract class AbstractJavaProject implements IJavaProject, Disposable {
 		return "JavaProject("+uri+")";
 	}
 	
-	@Override
-	public IProjectBuild getProjectBuild() {
-		return projectBuild;
-	}
-
 	@Override
 	public synchronized Map<String, String> getJavaCoreOptions() {
 		return javaCoreOptions;

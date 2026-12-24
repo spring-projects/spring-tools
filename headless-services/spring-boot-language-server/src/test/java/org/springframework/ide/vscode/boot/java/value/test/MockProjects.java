@@ -36,6 +36,7 @@ import org.eclipse.lsp4j.TextDocumentIdentifier;
 import org.springframework.ide.vscode.commons.java.AbstractJavaProject;
 import org.springframework.ide.vscode.commons.java.ClasspathIndex;
 import org.springframework.ide.vscode.commons.java.IClasspath;
+import org.springframework.ide.vscode.commons.java.IProjectBuild;
 import org.springframework.ide.vscode.commons.java.IJavaProject;
 import org.springframework.ide.vscode.commons.languageserver.java.JavaProjectFinder;
 import org.springframework.ide.vscode.commons.languageserver.java.ProjectObserver;
@@ -85,7 +86,7 @@ public class MockProjects {
 		private File defaultOutputFolder;
 
 		public MockProject(String name) {
-			super(createRoot(name).toURI(), null, null);
+			super(createRoot(name).toURI(), null);
 			this.name = name;
 			setJavaCoreOptions(JavaCore.getOptions());
 			synchronized (projectsByName) {
@@ -112,6 +113,11 @@ public class MockProjects {
 			} catch (IOException e) {
 				throw new IllegalStateException(e);
 			}
+		}
+
+		@Override
+		public IProjectBuild getProjectBuild() {
+			return null;
 		}
 
 		@Override

@@ -26,9 +26,12 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.ide.vscode.commons.java.IJavaProject;
 import org.springframework.ide.vscode.commons.languageserver.DiagnosticService;
+import org.springframework.ide.vscode.commons.languageserver.java.ProjectObserver;
 import org.springframework.ide.vscode.commons.languageserver.util.SimpleLanguageServer;
 import org.springframework.ide.vscode.commons.languageserver.util.SimpleWorkspaceService;
 import org.springframework.ide.vscode.commons.maven.java.MavenJavaProject;
+import org.springframework.ide.vscode.commons.protocol.java.Classpath;
+import org.springframework.ide.vscode.commons.protocol.java.Classpath.CPE;
 import org.springframework.ide.vscode.commons.util.BasicFileObserver;
 
 /**
@@ -40,6 +43,7 @@ class LegacyJavaProjectsServiceTest {
 
 	private final BasicFileObserver fileObserver = new BasicFileObserver();
 	private LegacyJavaProjectsService service;
+	private final StandaloneProperties properties = new StandaloneProperties();
 
 	@BeforeEach
 	void setup() {
@@ -48,7 +52,7 @@ class LegacyJavaProjectsServiceTest {
 		when(workspaceService.getFileObserver()).thenReturn(fileObserver);
 		when(server.getWorkspaceService()).thenReturn(workspaceService);
 		when(server.getDiagnosticService()).thenReturn(mock(DiagnosticService.class));
-		service = new LegacyJavaProjectsService(server, new StandaloneProperties());
+		service = new LegacyJavaProjectsService(server, properties);
 	}
 
 	@Test
@@ -263,6 +267,78 @@ class LegacyJavaProjectsServiceTest {
 		assertThat(project).isPresent();
 		assertThat(((MavenJavaProject) project.get()).pom().toPath()).isEqualTo(pom(workspace.resolve("module-a")));
 		assertThat(service.all()).hasSize(registered);
+	}
+
+	@Test
+	void moduleDependency_putsSourceFoldersOfTheModuleOnTheClasspath() throws Exception {
+		writePom(workspace, "root", "pom", modules("module-a", "module-b"));
+		writePom(workspace.resolve("module-a"), "module-a", "jar", "");
+		writePom(workspace.resolve("module-b"), "module-b", "jar", """
+				<dependencies>
+					<dependency>
+						<groupId>test</groupId>
+						<artifactId>module-a</artifactId>
+						<version>1.0.0</version>
+					</dependency>
+				</dependencies>
+				""");
+
+		service.initializeProject(workspace.toFile());
+
+		IJavaProject moduleB = service.all().stream().filter(p -> p.getElementName().equals("module-b")).findFirst().get();
+		List<CPE> moduleSources = moduleB.getClasspath().getClasspathEntries().stream()
+				.filter(cpe -> Classpath.isSource(cpe) && !cpe.isOwn())
+				.toList();
+		assertThat(moduleSources).hasSize(1);
+		// the entry tells the project it belongs to
+		assertThat(moduleSources.get(0).getProjectName()).isEqualTo("module-a");
+		assertThat(Path.of(moduleSources.get(0).getProjectLocation()).toRealPath()).isEqualTo(workspace.resolve("module-a").toRealPath());
+		assertThat(Classpath.isWorkspaceProjectDependency(moduleSources.get(0))).isTrue();
+	}
+
+	@Test
+	void refresh_removesModulesThatAreGoneAndRegistersNewOnes() throws Exception {
+		properties.setProjectDir(workspace.toString());
+		writePom(workspace, "root", "pom", modules("module-a", "module-b"));
+		writePom(workspace.resolve("module-a"), "module-a", "jar", "");
+		writePom(workspace.resolve("module-b"), "module-b", "jar", "");
+		service.discoverProjects();
+		List<String> events = new java.util.concurrent.CopyOnWriteArrayList<>();
+		service.addListener(new ProjectObserver.Listener() {
+			@Override public void created(IJavaProject project) { events.add("created " + project.getElementName()); }
+			@Override public void changed(IJavaProject project, boolean clean) { events.add("changed " + project.getElementName()); }
+			@Override public void deleted(IJavaProject project) { events.add("deleted " + project.getElementName()); }
+		});
+
+		// what a git checkout does, without the file events
+		writePom(workspace, "root", "pom", modules("module-a", "module-c"));
+		Files.delete(pom(workspace.resolve("module-b")));
+		writePom(workspace.resolve("module-c"), "module-c", "jar", "");
+		service.notifyProjectsChanged(true);
+
+		assertThat(registeredPoms()).containsExactlyInAnyOrder(
+				pom(workspace),
+				pom(workspace.resolve("module-a")),
+				pom(workspace.resolve("module-c")));
+		// all projects start over, they are indexed from scratch
+		assertThat(events).containsExactlyInAnyOrder(
+				"deleted root", "deleted module-a", "deleted module-b",
+				"created root", "created module-a", "created module-c");
+	}
+
+	@Test
+	void refresh_pomThatCannotBeReadAnymoreHasNoProject() throws Exception {
+		properties.setProjectDir(workspace.toString());
+		writePom(workspace, "root", "pom", modules("module-a"));
+		writePom(workspace.resolve("module-a"), "module-a", "jar", "");
+		service.discoverProjects();
+
+		Files.writeString(pom(workspace), "<project><broken");
+		service.notifyProjectsChanged(true);
+
+		// as on a fresh start: the modules of a pom that cannot be read are not known
+		assertThat(registeredPoms()).isEmpty();
+		assertThat(service.loadFailures()).containsOnlyKeys(pom(workspace).toFile());
 	}
 
 	private List<Path> registeredPoms() {

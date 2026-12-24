@@ -121,7 +121,20 @@ public abstract class AbstractFileToProjectCache<P extends IJavaProject> extends
 		return List.of("**/" + buildFile.getName());
 	}
 
-	private void retry(File file) {
+	/**
+	 * Registers the projects that the build of this cache's type defines in the directory: the project of the
+	 * directory itself and its modules, or their projects, depending on the kind of build. Discovery of the project
+	 * structure is specific to the kind of build, i.e. the cache.
+	 *
+	 * @return <code>true</code> if the directory holds a build of this type, i.e. projects were registered or
+	 *         their registration failed. The directory subtree needs no further search then.
+	 */
+	public abstract boolean discoverProjects(File directory);
+
+	/**
+	 * Called when a file that the model of a build file that failed to load depends on changed
+	 */
+	protected void retry(File file) {
 		if (file.isFile()) {
 			super.project(file); // creates the project, or records the failure again
 		} else {
@@ -129,7 +142,7 @@ public abstract class AbstractFileToProjectCache<P extends IJavaProject> extends
 		}
 	}
 
-	private void forgetLoadFailure(File file) {
+	protected void forgetLoadFailure(File file) {
 		LoadFailure failure = loadFailures.remove(file);
 		if (failure != null) {
 			failure.retrySubscription().dispose();
@@ -141,11 +154,21 @@ public abstract class AbstractFileToProjectCache<P extends IJavaProject> extends
 		super.attachListeners(file, project);
 		forgetLoadFailure(file); // before the project is announced
 		updateFailures.remove(file);
+		subscriptions.put(file, watchProject(file, project));
+	}
+
+	/**
+	 * Subscribes to the changes that matter to the project: changes to its file update the project, deleting it
+	 * removes the project.
+	 *
+	 * @return the subscriptions, which are cancelled when the project is removed
+	 */
+	protected List<String> watchProject(File file, P project) {
 		List<String> globPattern = Arrays.asList(file.toString().replace(File.separator, "/"));
 		List<String> projectSubscriptions = new ArrayList<>();
 		projectSubscriptions.add(getFileObserver().onFilesChanged(globPattern, (uris) -> performUpdate(file, project)));
 		projectSubscriptions.add(getFileObserver().onFilesDeleted(globPattern, (uris) -> removeProject(file, project)));
-		subscriptions.put(file, projectSubscriptions);
+		return projectSubscriptions;
 	}
 
 	/**
@@ -162,7 +185,21 @@ public abstract class AbstractFileToProjectCache<P extends IJavaProject> extends
 		loadFailures.keySet().stream().filter(isUnder).forEach(this::forgetLoadFailure);
 	}
 
-	private void removeProject(File file, P project) {
+	/**
+	 * Removes all projects and load failures, as if nothing was discovered yet. The listeners are notified about the
+	 * projects being deleted.
+	 * <p>
+	 * For when anything in the workspace may have changed without the cache having been told about it by file events:
+	 * the MCP tool that refreshes the workspace (<code>refreshWorkspace</code>, e.g. after a git checkout or pull), and
+	 * the file watcher of the standalone language server when it lost events. The projects are discovered again
+	 * then, see {@link #discoverProjects(File)}, which is what a fresh start does.
+	 */
+	public void clear() {
+		cache.asMap().forEach(this::removeProject);
+		List.copyOf(loadFailures.keySet()).forEach(this::forgetLoadFailure);
+	}
+
+	protected void removeProject(File file, P project) {
 		if (cache.asMap().remove(file, project)) {
 			updateFailures.remove(file);
 			notifyProjectDeleted(project);

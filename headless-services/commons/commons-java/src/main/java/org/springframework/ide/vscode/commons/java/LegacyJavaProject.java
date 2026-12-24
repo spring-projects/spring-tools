@@ -1,5 +1,5 @@
 /*******************************************************************************
- * Copyright (c) 2017, 2022 Pivotal, Inc.
+ * Copyright (c) 2017, 2026 Pivotal, Inc.
  * All rights reserved. This program and the accompanying materials
  * are made available under the terms of the Eclipse Public License v1.0
  * which accompanies this distribution, and is available at
@@ -25,12 +25,12 @@ import org.springframework.ide.vscode.commons.util.FileObserver;
  * @author Alex Boyko
  *
  */
-public class LegacyJavaProject extends JavaProject {
+public abstract class LegacyJavaProject extends JavaProject {
 
 	final protected Path projectDataCache;
 
-	public LegacyJavaProject(FileObserver fileObserver, URI loactionUri, Path projectDataCache, IClasspath classpath, JavadocService javadocService, IProjectBuild projectBuild) {
-		super(fileObserver, loactionUri, classpath, javadocService, projectBuild);
+	public LegacyJavaProject(FileObserver fileObserver, URI loactionUri, Path projectDataCache, IClasspath classpath, JavadocService javadocService) {
+		super(fileObserver, loactionUri, classpath, javadocService);
 		this.projectDataCache = projectDataCache;
 	}
 

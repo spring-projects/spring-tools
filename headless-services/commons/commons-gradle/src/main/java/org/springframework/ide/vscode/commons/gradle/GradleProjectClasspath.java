@@ -18,9 +18,12 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import org.gradle.tooling.model.build.BuildEnvironment;
@@ -28,6 +31,7 @@ import org.gradle.tooling.model.idea.IdeaContentRoot;
 import org.gradle.tooling.model.idea.IdeaDependency;
 import org.gradle.tooling.model.idea.IdeaJavaLanguageSettings;
 import org.gradle.tooling.model.idea.IdeaModule;
+import org.gradle.tooling.model.idea.IdeaModuleDependency;
 import org.gradle.tooling.model.idea.IdeaProject;
 import org.gradle.tooling.model.idea.IdeaSingleEntryLibraryDependency;
 import org.gradle.tooling.model.idea.IdeaSourceDirectory;
@@ -60,12 +64,16 @@ public class GradleProjectClasspath implements IClasspath {
 	private File projectDir;
 	private BuildEnvironment buildEnvironment;
 
-	public GradleProjectClasspath(GradleCore gradle, File projectDir) throws GradleException {
+	/**
+	 * @param model the model of the build the project is part of
+	 * @param projectDir directory of the project, i.e. the module of the build
+	 */
+	public GradleProjectClasspath(GradleBuildModel model, File projectDir) throws GradleException {
 		super();
 		this.projectDir = projectDir;
-		this.ideaProject = gradle.getModel(projectDir, IdeaProject.class);
+		this.ideaProject = model.ideaProject();
 		this.project = findModule(ideaProject, projectDir);
-		this.buildEnvironment = gradle.getModel(projectDir, BuildEnvironment.class);
+		this.buildEnvironment = model.environment();
 	}
 
 	@Override
@@ -97,24 +105,62 @@ public class GradleProjectClasspath implements IClasspath {
 			entries.add(new CPE(Classpath.ENTRY_KIND_BINARY, lib.getAbsolutePath()));
 		}
 
+		// projects of the build that the project depends on, like the peer projects of a Maven project
+		for (IdeaModule dependency : dependencyModules()) {
+			for (IdeaContentRoot root : dependency.getContentRoots()) {
+				addSourceEntries(entries, dependency, root.getSourceDirectories(), true, false, false);
+			}
+		}
+
 		for (IdeaContentRoot root : project.getContentRoots()) {
 			// Java content is what gets compiled (java, groovy, kotlin...) as opposed to resources
-			addSourceEntries(entries, root.getSourceDirectories(), true, false);
-			addSourceEntries(entries, root.getTestDirectories(), true, true);
-			addSourceEntries(entries, root.getResourceDirectories(), false, false);
-			addSourceEntries(entries, root.getTestResourceDirectories(), false, true);
+			addSourceEntries(entries, project, root.getSourceDirectories(), true, false, true);
+			addSourceEntries(entries, project, root.getTestDirectories(), true, true, true);
+			addSourceEntries(entries, project, root.getResourceDirectories(), false, false, true);
+			addSourceEntries(entries, project, root.getTestResourceDirectories(), false, true, true);
 		}
 		return entries.build();
 	}
 
-	private void addSourceEntries(Builder<CPE> entries, Collection<? extends IdeaSourceDirectory> dirs, boolean javaContent, boolean test) {
+	/**
+	 * The other modules of the build that the project depends on. The model lists the modules that the project
+	 * depends on transitively too, the same way it lists jars, see {@link #getClasspathEntries()}.
+	 */
+	private Collection<IdeaModule> dependencyModules() {
+		Set<IdeaModule> modules = new LinkedHashSet<>();
+		for (IdeaDependency dep : project.getDependencies()) {
+			if (dep instanceof IdeaModuleDependency moduleDependency) {
+				findModule(moduleDependency.getTargetModuleName()).filter(m -> m != project).ifPresent(modules::add);
+			}
+		}
+		return modules;
+	}
+
+	private Optional<IdeaModule> findModule(String name) {
+		for (IdeaModule module : ideaProject.getModules()) {
+			if (module.getName().equals(name)) {
+				return Optional.of(module);
+			}
+		}
+		return Optional.empty();
+	}
+
+	private void addSourceEntries(Builder<CPE> entries, IdeaModule module, Collection<? extends IdeaSourceDirectory> dirs, boolean javaContent, boolean test, boolean own) {
 		for (IdeaSourceDirectory sf : dirs) {
 			File dir = sf.getDirectory();
 			if (dir == null || !dir.isDirectory()) {
 				continue;
 			}
-			CPE cpe = CPE.source(dir.getAbsoluteFile(), outputFolder(dir, javaContent, test));
-			cpe.setOwn(true);
+			CPE cpe = CPE.source(dir.getAbsoluteFile(), outputFolder(module, dir, javaContent, test));
+			cpe.setOwn(own);
+			if (!own) {
+				// a source folder of another project of the build, which tells the project it belongs to
+				File moduleDir = module.getGradleProject().getProjectDirectory();
+				Map<String, String> extra = new HashMap<>();
+				extra.put(CPE.EXTRA_PROJECT_LOCATION, moduleDir.getAbsolutePath());
+				extra.put(CPE.EXTRA_PROJECT_NAME, module.getGradleProject().getName());
+				cpe.setExtra(extra);
+			}
 			cpe.setTest(test);
 			cpe.setJavaContent(javaContent);
 			entries.add(cpe);
@@ -126,8 +172,8 @@ public class GradleProjectClasspath implements IClasspath {
 	 * for compiled sources and <code>build/resources/&lt;sourceSet&gt;</code> for resources. The Tooling API
 	 * doesn't provide actual output locations for JVM projects.
 	 */
-	private File outputFolder(File sourceDir, boolean javaContent, boolean test) {
-		File buildDir = project.getGradleProject().getBuildDirectory();
+	private File outputFolder(IdeaModule module, File sourceDir, boolean javaContent, boolean test) {
+		File buildDir = module.getGradleProject().getBuildDirectory();
 		String sourceSet = test ? "test" : "main";
 		if (javaContent) {
 			String language = sourceDir.getName().toLowerCase();
@@ -141,18 +187,41 @@ public class GradleProjectClasspath implements IClasspath {
 		File dir = projectDir.getAbsoluteFile();
 		for (IdeaModule module : ideaProject.getModules()) {
 			File moduleDir = module.getGradleProject().getProjectDirectory();
-			if (moduleDir != null && sameFile(moduleDir, dir)) {
+			if (moduleDir != null && GradleCore.sameFile(moduleDir, dir)) {
 				return module;
 			}
 		}
 		throw new GradleException(new Exception("No Gradle project found in " + projectDir));
 	}
 
-	private static boolean sameFile(File a, File b) {
+	/**
+	 * The build file of the project as Gradle has it, which is the conventional one for a project that has none,
+	 * i.e. it may not exist.
+	 */
+	public Optional<File> getBuildFile() {
 		try {
-			return a.getCanonicalFile().equals(b.getCanonicalFile());
-		} catch (IOException e) {
-			return a.getAbsoluteFile().equals(b.getAbsoluteFile());
+			File script = project.getGradleProject().getBuildScript().getSourceFile();
+			if (script == null) {
+				return Optional.empty();
+			}
+			// Gradle reports files without symbolic links, the project directory may have some
+			File dir = script.getParentFile();
+			return Optional.of(dir != null && GradleCore.sameFile(dir, projectDir) ? new File(projectDir, script.getName()) : script);
+		} catch (RuntimeException e) {
+			log.warn("Cannot determine the build file of the project in {}", projectDir, e);
+			return Optional.empty();
+		}
+	}
+
+	/**
+	 * @return the names of the tasks of the project, <code>null</code> if they are not known
+	 */
+	public Set<String> getTaskNames() {
+		try {
+			return project.getGradleProject().getTasks().stream().map(task -> task.getName()).collect(Collectors.toUnmodifiableSet());
+		} catch (RuntimeException e) {
+			log.warn("Cannot determine the tasks of the project in {}", projectDir, e);
+			return null;
 		}
 	}
 

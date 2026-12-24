@@ -11,7 +11,6 @@
 package org.springframework.ide.vscode.commons.java;
 
 import java.net.URI;
-import java.nio.file.Path;
 
 import org.springframework.ide.vscode.commons.languageserver.java.JavadocService;
 import org.springframework.ide.vscode.commons.util.FileObserver;
@@ -27,11 +26,8 @@ import org.springframework.ide.vscode.commons.util.FileObserver;
  */
 public abstract class LegacyJavaProject extends JavaProject {
 
-	final protected Path projectDataCache;
-
-	public LegacyJavaProject(FileObserver fileObserver, URI loactionUri, Path projectDataCache, IClasspath classpath, JavadocService javadocService) {
+	public LegacyJavaProject(FileObserver fileObserver, URI loactionUri, IClasspath classpath, JavadocService javadocService) {
 		super(fileObserver, loactionUri, classpath, javadocService);
-		this.projectDataCache = projectDataCache;
 	}
 
 }

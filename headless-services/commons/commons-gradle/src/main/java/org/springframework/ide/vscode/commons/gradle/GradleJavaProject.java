@@ -39,8 +39,8 @@ public class GradleJavaProject extends LegacyJavaProject {
 
 	private final File projectDir;
 
-	private GradleJavaProject(FileObserver fileObserver, Path projectDataCache, IClasspath classpath, File projectDir, JavadocService javadocService) {
-		super(fileObserver, projectDir.toURI(), projectDataCache, classpath, javadocService);
+	private GradleJavaProject(FileObserver fileObserver, IClasspath classpath, File projectDir, JavadocService javadocService) {
+		super(fileObserver, projectDir.toURI(), classpath, javadocService);
 		this.projectDir = projectDir;
 	}
 
@@ -61,7 +61,7 @@ public class GradleJavaProject extends LegacyJavaProject {
 				() -> new GradleProjectClasspath(models.get(projectDir), projectDir),
 				fileBasedCache
 			);
-		return new GradleJavaProject(fileObserver, projectDataCache, classpath, projectDir, javadocService);
+		return new GradleJavaProject(fileObserver, classpath, projectDir, javadocService);
 	}
 
 	public static GradleJavaProject create(FileObserver fileObserver, GradleCore gradle, File gradleFile, JavadocService javadocService) {

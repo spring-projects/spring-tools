@@ -16,23 +16,24 @@ import static org.mockito.Mockito.when;
 import static org.springframework.ide.vscode.languageserver.testharness.ClasspathTestUtil.getOutputFolder;
 
 import java.io.File;
-import java.io.FileWriter;
 import java.io.IOException;
-import java.nio.charset.Charset;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 
-import org.assertj.core.util.Files;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.springframework.ide.vscode.commons.java.IClasspathUtil;
 import org.springframework.ide.vscode.commons.java.IJavaProject;
 import org.springframework.ide.vscode.commons.javadoc.JavaDocProviders;
 import org.springframework.ide.vscode.commons.protocol.java.Classpath;
+import org.springframework.ide.vscode.commons.languageserver.DiagnosticService;
 import org.springframework.ide.vscode.commons.languageserver.Sts4LanguageServer;
 import org.springframework.ide.vscode.commons.languageserver.java.ProjectObserver.Listener;
 import org.springframework.ide.vscode.commons.languageserver.util.SimpleWorkspaceService;
@@ -58,16 +59,6 @@ public class GradleProjectTest {
 		when(server.getWorkspaceService()).thenReturn(workspaceService);
 	}
 
-	private static void writeContent(File file, String content) throws IOException {
-		FileWriter writer = null;
-		try {
-			writer = new FileWriter(file);
-			writer.write(content);
-		} finally {
-			writer.close();
-		}
-	}
-
 	private GradleJavaProject getGradleProject(String projectName) throws Exception {
 		Path testProjectPath = Paths.get(GradleProjectTest.class.getResource("/" + projectName + "/build.gradle").toURI());
 		return GradleJavaProject.create(fileObserver, GradleCore.getDefault(), testProjectPath.toFile(), (uri, cpe) -> JavaDocProviders.createFor(cpe));
@@ -91,7 +82,7 @@ public class GradleProjectTest {
         GradleJavaProject project = getGradleProject("test-app-3-non-java-files");
         // sourceCompatibility = 17 in the build script, regardless of the JDK Gradle runs on
         assertEquals("17", project.getClasspath().getJre().version());
-        assertTrue(java.nio.file.Files.exists(Paths.get(project.getClasspath().getJre().installationPath()).resolve("bin")));
+        assertTrue(Files.exists(Paths.get(project.getClasspath().getJre().installationPath()).resolve("bin")));
     }
 
     @Test
@@ -136,7 +127,7 @@ public class GradleProjectTest {
         Path testProjectPath = Paths.get(GradleProjectTest.class.getResource("/empty-gradle-project").toURI());
         File gradleFile = testProjectPath.resolve(GradleCore.GRADLE_BUILD_FILE).toFile();
 
-        String gradelFileContents = Files.contentOf(gradleFile, Charset.defaultCharset());
+        String gradelFileContents = Files.readString(gradleFile.toPath());
 
         try {
             GradleProjectCache manager = createProjectCache();
@@ -167,7 +158,7 @@ public class GradleProjectTest {
             fileObserver.notifyFileChanged(gradleFile.toURI().toASCIIString());
             assertNull(projectChanged[0]);
 
-            writeContent(gradleFile, Files.contentOf(testProjectPath.resolve("build.newgradle").toFile(), Charset.defaultCharset()));
+            writeFile(gradleFile.toPath(), Files.readString(testProjectPath.resolve("build.newgradle")));
             fileObserver.notifyFileChanged(gradleFile.toURI().toASCIIString());
             assertNotNull(projectChanged[0]);
             assertEquals(cachedProject, projectChanged[0]);
@@ -179,7 +170,7 @@ public class GradleProjectTest {
             fileObserver.notifyFileDeleted(gradleFile.toURI().toASCIIString());
             assertEquals(cachedProject, projectDeleted[0]);
         } finally {
-            writeContent(gradleFile, gradelFileContents);
+            writeFile(gradleFile.toPath(), gradelFileContents);
         }
     }
 
@@ -221,12 +212,9 @@ public class GradleProjectTest {
 
         assertTrue(cache.discoverProjects(root));
 
-        assertEquals(Set.of("app", "lib"), cache.all().stream().map(IJavaProject::getElementName).collect(Collectors.toSet()));
+        assertEquals(Set.of("app", "lib"), projectNames(cache));
         IJavaProject app = cache.projectByName("app").get();
         assertEquals(new File(root, "app"), new File(app.getLocationUri()));
-        // the subproject depends on the other one
-        assertTrue(app.getClasspath() != null);
-
         // the build file as Gradle has it, also for lib, which has none, and the tasks
         assertEquals(new File(root, "app/build.gradle").toURI(), app.getProjectBuild().getBuildFile());
         IJavaProject lib = cache.projectByName("lib").get();
@@ -248,7 +236,7 @@ public class GradleProjectTest {
         // the model is loaded from the root of the build, with its wrapper
         assertTrue(cache.discoverProjects(new File(root, "app")));
 
-        assertEquals(Set.of("app"), cache.all().stream().map(IJavaProject::getElementName).collect(Collectors.toSet()));
+        assertEquals(Set.of("app"), projectNames(cache));
         assertTrue(cache.loadFailures().isEmpty());
     }
 
@@ -259,13 +247,13 @@ public class GradleProjectTest {
 
     private File copyOfMultiProject(Path dir) throws Exception {
         Path source = Paths.get(GradleProjectTest.class.getResource("/multi-project").toURI());
-        try (var paths = java.nio.file.Files.walk(source)) {
+        try (var paths = Files.walk(source)) {
             for (Path p : (Iterable<Path>) paths::iterator) {
                 Path target = dir.resolve(source.relativize(p).toString());
-                if (java.nio.file.Files.isDirectory(p)) {
-                    java.nio.file.Files.createDirectories(target);
+                if (Files.isDirectory(p)) {
+                    Files.createDirectories(target);
                 } else {
-                    java.nio.file.Files.copy(p, target);
+                    Files.copy(p, target);
                 }
             }
         }
@@ -273,8 +261,8 @@ public class GradleProjectTest {
     }
 
     private static class Events implements Listener {
-        final java.util.Set<String> changed = java.util.concurrent.ConcurrentHashMap.newKeySet();
-        final java.util.Set<String> deleted = java.util.concurrent.ConcurrentHashMap.newKeySet();
+        final Set<String> changed = ConcurrentHashMap.newKeySet();
+        final Set<String> deleted = ConcurrentHashMap.newKeySet();
         @Override public void created(IJavaProject project) {}
         @Override public void changed(IJavaProject project, boolean clean) { changed.add(project.getElementName()); }
         @Override public void deleted(IJavaProject project) { deleted.add(project.getElementName()); }
@@ -282,7 +270,7 @@ public class GradleProjectTest {
 
     /** a change of the root build file, which configures the subprojects, reloads all projects of the build */
     @Test
-    void rootBuildFileChangeUpdatesAllProjects(@org.junit.jupiter.api.io.TempDir Path tmp) throws Exception {
+    void rootBuildFileChangeUpdatesAllProjects(@TempDir Path tmp) throws Exception {
         File root = copyOfMultiProject(tmp);
         GradleProjectCache cache = createProjectCache();
         assertTrue(cache.discoverProjects(root));
@@ -290,10 +278,10 @@ public class GradleProjectTest {
         cache.addListener(events);
 
         // the root has no project, yet a change of its build file is noticed
-        java.nio.file.Files.createDirectories(root.toPath().resolve("app/extra-src"));
-        java.nio.file.Files.createDirectories(root.toPath().resolve("lib/extra-src"));
+        Files.createDirectories(root.toPath().resolve("app/extra-src"));
+        Files.createDirectories(root.toPath().resolve("lib/extra-src"));
         File rootBuild = new File(root, "build.gradle");
-        writeContent(rootBuild, "subprojects {\n    apply plugin: 'java'\n    sourceSets.main.java.srcDir 'extra-src'\n}\n");
+        writeFile(rootBuild.toPath(), "subprojects {\n    apply plugin: 'java'\n    sourceSets.main.java.srcDir 'extra-src'\n}\n");
         fileObserver.notifyFileChanged(rootBuild.toURI().toASCIIString());
 
         assertEquals(Set.of("app", "lib"), events.changed);
@@ -301,7 +289,7 @@ public class GradleProjectTest {
 
     /** generated files, e.g. in the build directory, are no build files */
     @Test
-    void generatedGradleFilesDoNotReloadBuild(@org.junit.jupiter.api.io.TempDir Path tmp) throws Exception {
+    void generatedGradleFilesDoNotReloadBuild(@TempDir Path tmp) throws Exception {
         File root = copyOfMultiProject(tmp);
         GradleProjectCache cache = createProjectCache();
         assertTrue(cache.discoverProjects(root));
@@ -321,16 +309,16 @@ public class GradleProjectTest {
 
         // unlike a build file in the project
         File buildFile = new File(root, "app/build.gradle");
-        java.nio.file.Files.createDirectories(root.toPath().resolve("app/extra-src"));
-        writeContent(buildFile, "dependencies {\n    implementation project(':lib')\n}\nsourceSets.main.java.srcDir 'extra-src'\n");
+        Files.createDirectories(root.toPath().resolve("app/extra-src"));
+        writeFile(buildFile.toPath(), "dependencies {\n    implementation project(':lib')\n}\nsourceSets.main.java.srcDir 'extra-src'\n");
         fileObserver.notifyFileChanged(buildFile.toURI().toASCIIString());
         assertTrue(events.changed.contains("app"));
     }
 
     /** the model of a build that cannot be loaded anymore is a failure of its projects, which keep their classpath */
     @Test
-    void brokenBuildFileKeepsProjects(@org.junit.jupiter.api.io.TempDir Path tmp) throws Exception {
-        when(server.getDiagnosticService()).thenReturn(mock(org.springframework.ide.vscode.commons.languageserver.DiagnosticService.class));
+    void brokenBuildFileKeepsProjects(@TempDir Path tmp) throws Exception {
+        when(server.getDiagnosticService()).thenReturn(mock(DiagnosticService.class));
         File root = copyOfMultiProject(tmp);
         GradleProjectCache cache = createProjectCache();
         assertTrue(cache.discoverProjects(root));
@@ -338,23 +326,23 @@ public class GradleProjectTest {
         int entries = app.getClasspath().getClasspathEntries().size();
         File rootBuild = new File(root, "build.gradle");
 
-        writeContent(rootBuild, "this is not a build file {{\n");
+        writeFile(rootBuild.toPath(), "this is not a build file {{\n");
         fileObserver.notifyFileChanged(rootBuild.toURI().toASCIIString());
 
-        assertEquals(Set.of("app", "lib"), cache.all().stream().map(IJavaProject::getElementName).collect(Collectors.toSet()));
+        assertEquals(Set.of("app", "lib"), projectNames(cache));
         assertEquals(entries, app.getClasspath().getClasspathEntries().size());
         assertNotNull(cache.loadError(app));
         assertNotNull(cache.loadError(cache.projectByName("lib").get()));
 
         // and it recovers
-        writeContent(rootBuild, "subprojects {\n    apply plugin: 'java'\n}\n");
+        writeFile(rootBuild.toPath(), "subprojects {\n    apply plugin: 'java'\n}\n");
         fileObserver.notifyFileChanged(rootBuild.toURI().toASCIIString());
         assertNull(cache.loadError(app));
     }
 
     /** starting over, e.g. after the file watcher lost events: the models are loaded again when the projects are discovered again */
     @Test
-    void clearAndDiscoverAgain(@org.junit.jupiter.api.io.TempDir Path tmp) throws Exception {
+    void clearAndDiscoverAgain(@TempDir Path tmp) throws Exception {
         File root = copyOfMultiProject(tmp);
         GradleProjectCache cache = createProjectCache();
         assertTrue(cache.discoverProjects(root));
@@ -363,18 +351,18 @@ public class GradleProjectTest {
         cache.addListener(events);
 
         // changes that are not announced by an event
-        java.nio.file.Files.createDirectories(root.toPath().resolve("app/extra-src"));
-        writeContent(new File(root, "build.gradle"), "subprojects {\n    apply plugin: 'java'\n    sourceSets.main.java.srcDir 'extra-src'\n}\n");
-        java.nio.file.Files.createDirectories(root.toPath().resolve("extra/src/main/java"));
-        writeContent(new File(root, "settings.gradle"), "rootProject.name = 'multi-project'\ninclude 'app', 'extra'\n");
-        writeContent(new File(root, "app/build.gradle"), "");
+        Files.createDirectories(root.toPath().resolve("app/extra-src"));
+        writeFile(new File(root, "build.gradle").toPath(), "subprojects {\n    apply plugin: 'java'\n    sourceSets.main.java.srcDir 'extra-src'\n}\n");
+        Files.createDirectories(root.toPath().resolve("extra/src/main/java"));
+        writeFile(new File(root, "settings.gradle").toPath(), "rootProject.name = 'multi-project'\ninclude 'app', 'extra'\n");
+        writeFile(new File(root, "app/build.gradle").toPath(), "");
 
         cache.clear();
         assertTrue(cache.all().isEmpty());
         assertEquals(Set.of("app", "lib"), events.deleted);
 
         assertTrue(cache.discoverProjects(root));
-        assertEquals(Set.of("app", "extra"), cache.all().stream().map(IJavaProject::getElementName).collect(Collectors.toSet()));
+        assertEquals(Set.of("app", "extra"), projectNames(cache));
         // a new project with the model of the changed build
         IJavaProject appAgain = cache.projectByName("app").get();
         assertNotSame(app, appAgain);
@@ -383,13 +371,13 @@ public class GradleProjectTest {
 
     /** files are compared without symbolic links, also the ones that are deleted, e.g. the temporary directory on macOS has one */
     @Test
-    void realPathOfFileThatDoesNotExist(@org.junit.jupiter.api.io.TempDir Path tmp) throws Exception {
+    void realPathOfFileThatDoesNotExist(@TempDir Path tmp) throws Exception {
         assertEquals(tmp.toRealPath().resolve("gone/build.gradle"), GradleCore.realPath(tmp.resolve("gone/build.gradle")));
         assertTrue(GradleCore.sameFile(tmp.toFile(), tmp.toRealPath().toFile()));
     }
 
     @Test
-    void settingsFileChangeAddsAndRemovesProjects(@org.junit.jupiter.api.io.TempDir Path tmp) throws Exception {
+    void settingsFileChangeAddsAndRemovesProjects(@TempDir Path tmp) throws Exception {
         File root = copyOfMultiProject(tmp);
         GradleProjectCache cache = createProjectCache();
         assertTrue(cache.discoverProjects(root));
@@ -401,20 +389,20 @@ public class GradleProjectTest {
         assertEquals(root.toPath().resolve("app").toUri(), cache.projectByName("app").get().getLocationUri());
         assertEquals(new File(root, "app/build.gradle").toURI(), cache.projectByName("app").get().getProjectBuild().getBuildFile());
 
-        java.nio.file.Files.createDirectories(root.toPath().resolve("extra/src/main/java"));
-        writeContent(settings, "rootProject.name = 'multi-project'\ninclude 'app', 'lib', 'extra'\n");
+        Files.createDirectories(root.toPath().resolve("extra/src/main/java"));
+        writeFile(settings.toPath(), "rootProject.name = 'multi-project'\ninclude 'app', 'lib', 'extra'\n");
         fileObserver.notifyFileChanged(settings.toURI().toASCIIString());
-        assertEquals(Set.of("app", "lib", "extra"), cache.all().stream().map(IJavaProject::getElementName).collect(Collectors.toSet()));
+        assertEquals(Set.of("app", "lib", "extra"), projectNames(cache));
 
-        writeContent(settings, "rootProject.name = 'multi-project'\ninclude 'app', 'lib'\n");
+        writeFile(settings.toPath(), "rootProject.name = 'multi-project'\ninclude 'app', 'lib'\n");
         fileObserver.notifyFileChanged(settings.toURI().toASCIIString());
-        assertEquals(Set.of("app", "lib"), cache.all().stream().map(IJavaProject::getElementName).collect(Collectors.toSet()));
+        assertEquals(Set.of("app", "lib"), projectNames(cache));
         assertEquals(Set.of("extra"), events.deleted);
     }
 
     /** a project does not need a build file of its own: it stays when the file is deleted, as long as the build includes it */
     @Test
-    void deletedBuildFileOfSubprojectKeepsProject(@org.junit.jupiter.api.io.TempDir Path tmp) throws Exception {
+    void deletedBuildFileOfSubprojectKeepsProject(@TempDir Path tmp) throws Exception {
         File root = copyOfMultiProject(tmp);
         GradleProjectCache cache = createProjectCache();
         assertTrue(cache.discoverProjects(root));
@@ -425,14 +413,14 @@ public class GradleProjectTest {
         assertTrue(appBuild.delete());
         fileObserver.notifyFileDeleted(appBuild.toURI().toASCIIString());
 
-        assertEquals(Set.of("app", "lib"), cache.all().stream().map(IJavaProject::getElementName).collect(Collectors.toSet()));
+        assertEquals(Set.of("app", "lib"), projectNames(cache));
         assertEquals(Set.of(), events.deleted);
         assertTrue(events.changed.contains("app"));
     }
 
     /** a directory without build file and settings file is no build anymore */
     @Test
-    void deletedBuildFilesOfRootRemoveProjects(@org.junit.jupiter.api.io.TempDir Path tmp) throws Exception {
+    void deletedBuildFilesOfRootRemoveProjects(@TempDir Path tmp) throws Exception {
         File root = copyOfMultiProject(tmp);
         assertTrue(new File(root, "app/build.gradle").delete());
         GradleProjectCache cache = createProjectCache();
@@ -454,7 +442,7 @@ public class GradleProjectTest {
 
     /** a build without a wrapper is run by the Gradle version of the Tooling API */
     @Test
-    void buildWithoutWrapper(@org.junit.jupiter.api.io.TempDir Path tmp) throws Exception {
+    void buildWithoutWrapper(@TempDir Path tmp) throws Exception {
         writeFile(tmp.resolve("settings.gradle"), "rootProject.name = 'no-wrapper'\n");
         writeFile(tmp.resolve("build.gradle"), "apply plugin: 'java'\n\nrepositories {\n    mavenCentral()\n}\n\ndependencies {\n    implementation 'org.slf4j:slf4j-api:2.0.17'\n}\n");
         writeFile(tmp.resolve("src/main/java/Main.java"), "public class Main {\n}\n");
@@ -468,9 +456,13 @@ public class GradleProjectTest {
         assertEquals(org.gradle.util.GradleVersion.current().getVersion(), classpath.getGradleVersion());
     }
 
+    private static Set<String> projectNames(GradleProjectCache cache) {
+        return cache.all().stream().map(IJavaProject::getElementName).collect(Collectors.toSet());
+    }
+
     private static void writeFile(Path file, String content) throws IOException {
-        java.nio.file.Files.createDirectories(file.getParent());
-        java.nio.file.Files.writeString(file, content);
+        Files.createDirectories(file.getParent());
+        Files.writeString(file, content);
     }
 
     /**
@@ -478,7 +470,7 @@ public class GradleProjectTest {
      * to and the ones those depend on
      */
     @Test
-    void classpathOfProjectWithProjectDependencies(@org.junit.jupiter.api.io.TempDir Path tmp) throws Exception {
+    void classpathOfProjectWithProjectDependencies(@TempDir Path tmp) throws Exception {
         File root = copyOfMultiProject(tmp);
         writeFile(tmp.resolve("settings.gradle"), "rootProject.name = 'multi-project'\ninclude 'app', 'lib', 'core', 'hidden'\n");
         writeFile(tmp.resolve("build.gradle"), "subprojects {\n    apply plugin: 'java-library'\n}\n");

@@ -15,6 +15,7 @@ import java.net.URI;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -33,7 +34,8 @@ import org.springframework.ide.vscode.commons.languageserver.java.AbstractFileTo
 import org.springframework.ide.vscode.commons.languageserver.java.JavadocService;
 
 /**
- * Tests whether document belongs to a Gradle project
+ * The Gradle projects of the workspace: finds the projects of a build, see {@link #discoverProjects(File)}, keeps the
+ * model of each build, which all its projects share, and reloads a build when its files change.
  *
  * @author Alex Boyko
  *
@@ -156,17 +158,19 @@ public class GradleProjectCache extends AbstractFileToProjectCache<GradleJavaPro
 		}
 
 		// Gradle reports the directories of the modules without symbolic links, projects are known by their directory as the workspace has it
-		List<File> modules = model.getModules().stream()
-				.map(m -> inWorkspace(dir, m.getGradleProject().getProjectDirectory()))
-				.filter(d -> d != null)
-				.toList();
-		List<File> withSources = model.getModules().stream()
-				.filter(GradleProjectCache::hasSources)
-				.map(m -> inWorkspace(dir, m.getGradleProject().getProjectDirectory()))
-				.filter(d -> d != null)
-				.toList();
-		Set<File> projects = (withSources.isEmpty() ? modules.stream().filter(dir::equals) : withSources.stream())
+		Map<File, IdeaModule> modules = new HashMap<>();
+		for (IdeaModule module : model.getModules()) {
+			File moduleDir = inWorkspace(dir, module.getGradleProject().getProjectDirectory());
+			if (moduleDir != null) {
+				modules.put(moduleDir, module);
+			}
+		}
+		Set<File> projects = modules.keySet().stream()
+				.filter(d -> sourceDirectories(modules.get(d)).anyMatch(File::isDirectory))
 				.collect(Collectors.toSet());
+		if (projects.isEmpty() && modules.containsKey(dir)) {
+			projects = Set.of(dir); // no module has sources
+		}
 		projects.forEach(d -> {
 			log.debug("Found Gradle project: {}", d);
 			project(d);
@@ -387,29 +391,26 @@ public class GradleProjectCache extends AbstractFileToProjectCache<GradleJavaPro
 				.filter(d -> d != null)
 				.map(d -> GradleCore.realPath(d.toPath()))
 				.collect(Collectors.toSet());
-		Set<Path> directories = new java.util.HashSet<>();
+		Set<Path> directories = new HashSet<>();
 		for (IdeaModule module : model.getModules()) {
 			File buildDir = module.getGradleProject().getBuildDirectory();
 			if (buildDir != null) {
 				directories.add(GradleCore.realPath(buildDir.toPath()));
 			}
-			module.getContentRoots().stream()
-					.flatMap(root -> Stream.of(root.getSourceDirectories(), root.getTestDirectories(), root.getResourceDirectories(), root.getTestResourceDirectories()))
-					.flatMap(dirs -> dirs.stream())
-					.map(d -> d.getDirectory())
-					.filter(d -> d != null)
-					.forEach(d -> directories.add(GradleCore.realPath(d.toPath())));
+			sourceDirectories(module).forEach(d -> directories.add(GradleCore.realPath(d.toPath())));
 		}
 		// not a directory that holds a module, e.g. a source directory that is the project directory itself
 		directories.removeIf(d -> moduleDirectories.stream().anyMatch(m -> m.startsWith(d)));
 		return directories;
 	}
 
-	private static boolean hasSources(IdeaModule module) {
+	/** the source and resource directories of the module, also the ones of its tests */
+	private static Stream<File> sourceDirectories(IdeaModule module) {
 		return module.getContentRoots().stream()
 				.flatMap(root -> Stream.of(root.getSourceDirectories(), root.getTestDirectories(), root.getResourceDirectories(), root.getTestResourceDirectories()))
 				.flatMap(dirs -> dirs.stream())
-				.anyMatch(d -> d.getDirectory() != null && d.getDirectory().isDirectory());
+				.map(d -> d.getDirectory())
+				.filter(d -> d != null);
 	}
 
 }

@@ -19,6 +19,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 import org.eclipse.lsp4j.TextDocumentIdentifier;
 import org.junit.jupiter.api.BeforeEach;
@@ -303,7 +304,7 @@ class LegacyJavaProjectsServiceTest {
 		writePom(workspace.resolve("module-a"), "module-a", "jar", "");
 		writePom(workspace.resolve("module-b"), "module-b", "jar", "");
 		service.discoverProjects();
-		List<String> events = new java.util.concurrent.CopyOnWriteArrayList<>();
+		List<String> events = new CopyOnWriteArrayList<>();
 		service.addListener(new ProjectObserver.Listener() {
 			@Override public void created(IJavaProject project) { events.add("created " + project.getElementName()); }
 			@Override public void changed(IJavaProject project, boolean clean) { events.add("changed " + project.getElementName()); }

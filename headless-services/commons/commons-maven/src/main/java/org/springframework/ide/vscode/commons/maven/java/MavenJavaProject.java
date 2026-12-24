@@ -37,8 +37,8 @@ public class MavenJavaProject extends LegacyJavaProject {
 
 	private final File pom;
 	
-	private MavenJavaProject(FileObserver fileObserver, Path projectDataCache, IClasspath classpath, File pom, JavadocService javadocService) {
-		super(fileObserver, pom.getParentFile().toURI(), projectDataCache, classpath, javadocService);
+	private MavenJavaProject(FileObserver fileObserver, IClasspath classpath, File pom, JavadocService javadocService) {
+		super(fileObserver, pom.getParentFile().toURI(), classpath, javadocService);
 		this.pom = pom;
 	}
 
@@ -51,7 +51,7 @@ public class MavenJavaProject extends LegacyJavaProject {
 				() -> new MavenProjectClasspath(maven, pom),
 				fileBasedCache
 		);
-		return new MavenJavaProject(fileObserver, projectDataCache, classpath, pom, javadocService);
+		return new MavenJavaProject(fileObserver, classpath, pom, javadocService);
 	}
 
 	public static MavenJavaProject create(FileObserver fileObserver, MavenCore maven, File pom, JavadocService javadocService) {

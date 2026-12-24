@@ -105,7 +105,7 @@ public class ProjectsHarness {
 	}
 
 	public static final IJavaProject dummyProject() throws URISyntaxException {
-		return new LegacyJavaProject(new BasicFileObserver(), new URI("file:///someplace/nonexistent"), null,
+		return new LegacyJavaProject(new BasicFileObserver(), new URI("file:///someplace/nonexistent"),
 				new DelegatingCachedClasspath(() -> null, null), (uri, cpe) -> JavaDocProviders.createFor(cpe)) {
 			@Override
 			public IProjectBuild getProjectBuild() {

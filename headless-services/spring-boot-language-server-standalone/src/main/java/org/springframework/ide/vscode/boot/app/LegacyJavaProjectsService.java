@@ -25,6 +25,7 @@ import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 import org.eclipse.lsp4j.TextDocumentIdentifier;
 import org.slf4j.Logger;
@@ -61,7 +62,7 @@ public class LegacyJavaProjectsService implements JavaProjectsService, Applicati
 
 	private static final Logger log = LoggerFactory.getLogger(LegacyJavaProjectsService.class);
 
-	static final java.util.Set<String> IGNORED_DIRECTORIES = java.util.Set.of(
+	static final Set<String> IGNORED_DIRECTORIES = Set.of(
 			"target", "node_modules", "build", ".git", "bin"
 	);
 
@@ -134,8 +135,9 @@ public class LegacyJavaProjectsService implements JavaProjectsService, Applicati
 			this.projectObserver.notifyProjectsChanged(clean);
 		}
 		// Pick up build files that appeared after startup (new modules, generated projects, git
-		// checkouts). project(file) only fires "created" for keys that are not cached yet, so the
-		// projects notified above are not indexed a second time.
+		// checkouts), or all of them after a clean start. project(file) only fires "created" for
+		// keys that are not cached yet, so projects that were notified as changed above are not
+		// indexed a second time.
 		discoverProjects();
 	}
 

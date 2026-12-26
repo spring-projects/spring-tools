@@ -16,6 +16,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import java.io.File;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 
@@ -29,6 +30,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Import;
 import org.springframework.ide.vscode.boot.app.SpringSymbolIndex;
@@ -48,6 +51,7 @@ import org.springframework.test.context.junit.jupiter.SpringExtension;
 
 /**
  * @author Martin Lippert
+ * @author 박재홍
  */
 @ExtendWith(SpringExtension.class)
 @BootLanguageServerTest
@@ -93,6 +97,63 @@ public class QualifierCompletionProviderTest {
 	@AfterEach
 	public void restoreIndexState() {
 		this.springIndex.updateBeans(project.getElementName(), indexedBeans);
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {
+			"TempClass(@Qualifier(\"<*>\") CharSequence value) {}",
+			"@Bean Object create(@Qualifier(\"<*>\") CharSequence value) { return value; }",
+			"@Autowired @Qualifier(\"<*>\") CharSequence value;"
+	})
+	public void testBeanNamesMatchInjectionPointType(String member) throws Exception {
+		Location location = bean1.getLocation();
+		Bean exact = new Bean("sequence", "java.lang.CharSequence", location, null, null, null, false, "sequence");
+		Bean subtype = new Bean("text", "java.lang.String", location, null, Set.of("java.lang.CharSequence", "java.lang.Object"),
+				bean1.getAnnotations(), false, "text");
+		Bean unrelated = new Bean("number", "java.lang.Integer", location, null, Set.of("java.lang.Number", "java.lang.Object"),
+				bean2.getAnnotations(), false, "number");
+		Bean unknown = new Bean("inferred", "java.lang.Object", location, null, null, null, false, "inferred");
+		springIndex.updateBeans(project.getElementName(), new Bean[] {exact, subtype, unrelated, unknown});
+
+		String source = """
+				package org.test;
+				import org.springframework.beans.factory.annotation.Autowired;
+				import org.springframework.beans.factory.annotation.Qualifier;
+				import org.springframework.context.annotation.Bean;
+				class TempClass {
+					%s
+				}
+				""".formatted(member);
+		Editor editor = harness.newEditor(LanguageId.JAVA, source, tempJavaDocUri);
+		List<CompletionItem> completions = editor.getCompletions();
+		assertEquals(List.of("quali1", "quali2", "sequence", "text", "inferred"),
+				completions.stream().map(CompletionItem::getLabel).toList());
+		editor.apply(completions.get(3));
+		assertEquals(source.replace("<*>", "text<*>"), editor.getText());
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {"int", "Integer", "Number"})
+	public void testPrimitiveAndBoxedBeanNames(String type) throws Exception {
+		Location location = bean1.getLocation();
+		Bean primitive = new Bean("count", "int", location, null, null, null, false, "count");
+		Bean boxed = new Bean("boxed", "java.lang.Integer", location, null, Set.of("java.lang.Number"), null, false, "boxed");
+		Bean unrelated = new Bean("enabled", "boolean", location, null, null, null, false, "enabled");
+		springIndex.updateBeans(project.getElementName(), new Bean[] {primitive, boxed, unrelated});
+
+		String source = createEditorContent("@Qualifier(\"<*>\")", PositionInCode.ON_INJECTION_POINT)
+				.replace("Object someBean", type + " someBean");
+		Editor editor = harness.newEditor(LanguageId.JAVA, source, tempJavaDocUri);
+		assertEquals(List.of("count", "boxed"), editor.getCompletions().stream().map(CompletionItem::getLabel).toList());
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {"UnknownType", "String[]", "String...", "java.util.List<String>", "java.util.Optional<String>"})
+	public void testBeanNamesForUnresolvedOrWrappedTypes(String type) throws Exception {
+		String source = createEditorContent("@Qualifier(\"be<*>\")", PositionInCode.ON_INJECTION_POINT)
+				.replace("Object someBean", type + " someBean");
+		Editor editor = harness.newEditor(LanguageId.JAVA, source, tempJavaDocUri);
+		assertEquals(List.of("bean1", "bean2"), editor.getCompletions().stream().map(CompletionItem::getLabel).toList());
 	}
 	
 	@Test

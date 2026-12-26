@@ -1,5 +1,5 @@
 /*******************************************************************************
- * Copyright (c) 2017, 2022 Pivotal, Inc.
+ * Copyright (c) 2017, 2026 Pivotal, Inc.
  * All rights reserved. This program and the accompanying materials
  * are made available under the terms of the Eclipse Public License v1.0
  * which accompanies this distribution, and is available at
@@ -11,7 +11,6 @@
 package org.springframework.ide.vscode.commons.java;
 
 import java.net.URI;
-import java.nio.file.Path;
 
 import org.springframework.ide.vscode.commons.languageserver.java.JavadocService;
 import org.springframework.ide.vscode.commons.util.FileObserver;
@@ -25,13 +24,10 @@ import org.springframework.ide.vscode.commons.util.FileObserver;
  * @author Alex Boyko
  *
  */
-public class LegacyJavaProject extends JavaProject {
+public abstract class LegacyJavaProject extends JavaProject {
 
-	final protected Path projectDataCache;
-
-	public LegacyJavaProject(FileObserver fileObserver, URI loactionUri, Path projectDataCache, IClasspath classpath, JavadocService javadocService, IProjectBuild projectBuild) {
-		super(fileObserver, loactionUri, classpath, javadocService, projectBuild);
-		this.projectDataCache = projectDataCache;
+	public LegacyJavaProject(FileObserver fileObserver, URI loactionUri, IClasspath classpath, JavadocService javadocService) {
+		super(fileObserver, loactionUri, classpath, javadocService);
 	}
 
 }

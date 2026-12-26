@@ -134,6 +134,11 @@ public class MavenProjectClasspath implements IClasspath {
 					cpe.setOwn(false);
 					cpe.setTest(false);
 					cpe.setJavaContent(true);
+					// tells the project the source folder belongs to
+					Map<String, String> peerProjectExtra = new HashMap<>();
+					putIfNotNull(peerProjectExtra, CPE.EXTRA_PROJECT_LOCATION, peerProject.getBasedir() == null ? null : peerProject.getBasedir().getAbsolutePath());
+					putIfNotNull(peerProjectExtra, CPE.EXTRA_PROJECT_NAME, peerProject.getArtifactId());
+					cpe.setExtra(peerProjectExtra);
 					safe(() -> {
 						String reportingDir = peerProject.getModel().getReporting().getOutputDirectory();
 						if (reportingDir != null) {

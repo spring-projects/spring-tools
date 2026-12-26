@@ -11,7 +11,10 @@
 package org.springframework.ide.vscode.commons.gradle;
 
 import java.io.File;
+import java.net.URI;
 import java.nio.file.Path;
+import java.util.Optional;
+import java.util.Set;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -34,20 +37,31 @@ public class GradleJavaProject extends LegacyJavaProject {
 
 	private static final Logger log = LoggerFactory.getLogger(GradleJavaProject.class);
 
-	private GradleJavaProject(FileObserver fileObserver, Path projectDataCache, IClasspath classpath, File gradleFile, JavadocService javadocService) {
-		super(fileObserver, gradleFile.getParentFile().toURI(), projectDataCache, classpath, javadocService, IProjectBuild.create(ProjectBuild.GRADLE_PROJECT_TYPE, gradleFile.toURI()));
+	private final File projectDir;
+
+	private GradleJavaProject(FileObserver fileObserver, IClasspath classpath, File projectDir, JavadocService javadocService) {
+		super(fileObserver, projectDir.toURI(), classpath, javadocService);
+		this.projectDir = projectDir;
 	}
 
 	public static GradleJavaProject create(FileObserver fileObserver, GradleCore gradle, File gradleFile, Path projectDataCache, JavadocService javadocService) {
+		return create(fileObserver, gradle::loadBuildModel, gradleFile.getParentFile(), projectDataCache, javadocService);
+	}
+
+	/**
+	 * @param models provides the model of the build that the project belongs to, when the model of the project is loaded
+	 * @param projectDir directory of the project. A project does not need a build file of its own.
+	 */
+	public static GradleJavaProject create(FileObserver fileObserver, GradleBuildModel.Provider models, File projectDir, Path projectDataCache, JavadocService javadocService) {
 		File file = projectDataCache == null
 				? null
 				: projectDataCache.resolve(ClasspathFileBasedCache.CLASSPATH_DATA_CACHE_FILE).toFile();
 		ClasspathFileBasedCache fileBasedCache = new ClasspathFileBasedCache(file);
 		IClasspath classpath = new DelegatingCachedClasspath(
-				() -> new GradleProjectClasspath(gradle, gradleFile.getParentFile()),
+				() -> new GradleProjectClasspath(models.get(projectDir), projectDir),
 				fileBasedCache
 			);
-		return new GradleJavaProject(fileObserver, projectDataCache, classpath, gradleFile, javadocService);
+		return new GradleJavaProject(fileObserver, classpath, projectDir, javadocService);
 	}
 
 	public static GradleJavaProject create(FileObserver fileObserver, GradleCore gradle, File gradleFile, JavadocService javadocService) {
@@ -65,6 +79,23 @@ public class GradleJavaProject extends LegacyJavaProject {
 	@Override
 	public DelegatingCachedClasspath getClasspath() {
 		return (DelegatingCachedClasspath) super.getClasspath();
+	}
+
+	/**
+	 * The build file and the tasks of the project come from its model, once it is loaded. Gradle knows the build file
+	 * of a project that has none too: the conventional one in the directory of the project, which does not exist.
+	 * Until then it is the build file in the directory of the project, if there is one.
+	 */
+	@Override
+	public IProjectBuild getProjectBuild() {
+		Optional<File> buildFile = Optional.empty();
+		Set<String> tasks = null;
+		if (getClasspath().delegate() instanceof GradleProjectClasspath classpath) {
+			buildFile = classpath.getBuildFile();
+			tasks = classpath.getTaskNames();
+		}
+		URI buildFileUri = buildFile.or(() -> GradleCore.findBuildFile(projectDir)).map(File::toURI).orElse(null);
+		return IProjectBuild.create(ProjectBuild.GRADLE_PROJECT_TYPE, buildFileUri, tasks);
 	}
 
 	boolean update() throws Exception {

@@ -11,17 +11,22 @@
 package org.springframework.ide.vscode.boot.app;
 
 import java.io.File;
+import java.io.IOException;
 import java.net.URI;
+import java.nio.file.FileVisitOption;
+import java.nio.file.FileVisitResult;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.SimpleFileVisitor;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.EnumSet;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
-import org.apache.maven.project.MavenProject;
 import org.eclipse.lsp4j.TextDocumentIdentifier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -40,7 +45,6 @@ import org.springframework.ide.vscode.commons.languageserver.java.ProjectChangeN
 import org.springframework.ide.vscode.commons.languageserver.java.ProjectObserver;
 import org.springframework.ide.vscode.commons.languageserver.util.SimpleLanguageServer;
 import org.springframework.ide.vscode.commons.maven.MavenCore;
-import org.springframework.ide.vscode.commons.maven.MavenException;
 import org.springframework.ide.vscode.commons.maven.java.MavenProjectCache;
 import org.springframework.ide.vscode.commons.maven.java.MavenProjectFinder;
 import org.springframework.ide.vscode.commons.protocol.java.Classpath.CPE;
@@ -58,7 +62,7 @@ public class LegacyJavaProjectsService implements JavaProjectsService, Applicati
 
 	private static final Logger log = LoggerFactory.getLogger(LegacyJavaProjectsService.class);
 
-	static final java.util.Set<String> IGNORED_DIRECTORIES = java.util.Set.of(
+	static final Set<String> IGNORED_DIRECTORIES = Set.of(
 			"target", "node_modules", "build", ".git", "bin"
 	);
 
@@ -121,11 +125,19 @@ public class LegacyJavaProjectsService implements JavaProjectsService, Applicati
 	}
 	
 	@Override
-	public void notifyProjectsChanged(boolean clean) {
-		this.projectObserver.notifyProjectsChanged(clean);
+	public synchronized void notifyProjectsChanged(boolean clean) {
+		if (clean) {
+			// Anything may have changed, e.g. after a git checkout: start over. The projects are removed and discovered
+			// again below, which loads their models and indexes them from scratch.
+			mavenProjectCache.clear();
+			gradleProjectCache.clear();
+		} else {
+			this.projectObserver.notifyProjectsChanged(clean);
+		}
 		// Pick up build files that appeared after startup (new modules, generated projects, git
-		// checkouts). project(file) only fires "created" for keys that are not cached yet, so the
-		// projects notified above are not indexed a second time.
+		// checkouts), or all of them after a clean start. project(file) only fires "created" for
+		// keys that are not cached yet, so projects that were notified as changed above are not
+		// indexed a second time.
 		discoverProjects();
 	}
 
@@ -138,7 +150,7 @@ public class LegacyJavaProjectsService implements JavaProjectsService, Applicati
 	public void discoverProjects() {
 		String projectDir = properties.getProjectDir();
 		if (projectDir != null && !projectDir.isEmpty()) {
-			initializeProject(new java.io.File(projectDir));
+			initializeProject(new File(projectDir));
 		}
 	}
 
@@ -147,95 +159,35 @@ public class LegacyJavaProjectsService implements JavaProjectsService, Applicati
 		return projectObserver.isSupported();
 	}
 
-	public void initializeProject(java.io.File projectRoot) {
+	public void initializeProject(File projectRoot) {
 		if (projectRoot == null || !projectRoot.exists() || !projectRoot.isDirectory()) {
 			return;
 		}
 		log.info("Initializing workspace project directory: {}", projectRoot.getAbsolutePath());
 		try {
-			java.nio.file.Files.walkFileTree(projectRoot.toPath(), java.util.EnumSet.noneOf(java.nio.file.FileVisitOption.class), 10, new java.nio.file.SimpleFileVisitor<java.nio.file.Path>() {
+			Files.walkFileTree(projectRoot.toPath(), EnumSet.noneOf(FileVisitOption.class), 10, new SimpleFileVisitor<Path>() {
 				@Override
-				public java.nio.file.FileVisitResult preVisitDirectory(java.nio.file.Path dir, java.nio.file.attribute.BasicFileAttributes attrs) {
+				public FileVisitResult preVisitDirectory(Path dir, BasicFileAttributes attrs) {
 					String name = dir.getFileName().toString();
 					if (IGNORED_DIRECTORIES.contains(name)) {
-						return java.nio.file.FileVisitResult.SKIP_SUBTREE;
+						return FileVisitResult.SKIP_SUBTREE;
 					}
 
-					java.io.File dirFile = dir.toFile();
-					java.io.File pomFile = new java.io.File(dirFile, MavenCore.POM_XML);
-					if (pomFile.exists() && pomFile.isFile()) {
-						log.info("Found Maven project: {}", pomFile.getAbsolutePath());
-						File normalizedPom = pomFile.toPath().toAbsolutePath().normalize().toFile();
-						mavenProjectCache.project(normalizedPom);
-						registerMavenModulePoms(normalizedPom, new HashSet<>());
-						return java.nio.file.FileVisitResult.SKIP_SUBTREE;
+					File dirFile = dir.toFile();
+					// finding the projects of a build, e.g. its modules, is up to the cache of that kind of build
+					if (mavenProjectCache.discoverProjects(dirFile) || gradleProjectCache.discoverProjects(dirFile)) {
+						return FileVisitResult.SKIP_SUBTREE;
 					}
 
-					java.io.File gradleFile = new java.io.File(dirFile, GradleCore.GRADLE_BUILD_FILE);
-					if (gradleFile.exists() && gradleFile.isFile()) {
-						log.info("Found Gradle project: {}", gradleFile.getAbsolutePath());
-						gradleProjectCache.project(gradleFile);
-						return java.nio.file.FileVisitResult.SKIP_SUBTREE;
-					}
-
-					java.io.File gradleKtsFile = new java.io.File(dirFile, GradleCore.GRADLE_KTS_BUILD_FILE);
-					if (gradleKtsFile.exists() && gradleKtsFile.isFile()) {
-						log.info("Found Gradle Kotlin project: {}", gradleKtsFile.getAbsolutePath());
-						gradleProjectCache.project(gradleKtsFile);
-						return java.nio.file.FileVisitResult.SKIP_SUBTREE;
-					}
-
-					return java.nio.file.FileVisitResult.CONTINUE;
+					return FileVisitResult.CONTINUE;
 				}
 				@Override
-				public java.nio.file.FileVisitResult visitFileFailed(java.nio.file.Path file, java.io.IOException exc) {
-					return java.nio.file.FileVisitResult.CONTINUE;
+				public FileVisitResult visitFileFailed(Path file, IOException exc) {
+					return FileVisitResult.CONTINUE;
 				}
 			});
 		} catch (Exception e) {
 			// ignore
-		}
-	}
-
-	/**
-	 * Recursively registers the POMs of the modules of the given Maven project.
-	 * The visited set prevents cycles and duplicate processing.
-	 */
-	private void registerMavenModulePoms(File pomFile, Set<Path> visited) {
-		Path pomPath = pomFile.toPath().toAbsolutePath().normalize();
-		if (!visited.add(pomPath)) {
-			return;
-		}
-
-		MavenProject project;
-		try {
-			project = MavenCore.getDefault().readProject(pomFile, false);
-		}
-		catch (MavenException | RuntimeException e) {
-			log.debug("Cannot read Maven project model, module discovery may be incomplete: {}", pomPath, e);
-			return;
-		}
-
-		File parentDir = pomFile.getAbsoluteFile().getParentFile();
-		if (parentDir == null) {
-			return;
-		}
-
-		for (String module : project.getModules()) {
-			File modulePom = new File(new File(parentDir, module), MavenCore.POM_XML);
-			if (!modulePom.isFile()) {
-				continue;
-			}
-
-			Path modulePath = modulePom.toPath().toAbsolutePath().normalize();
-			if (visited.contains(modulePath)) {
-				continue;
-			}
-
-			log.debug("Found Maven module: {}", modulePath);
-			File normalizedPom = modulePath.toFile();
-			mavenProjectCache.project(normalizedPom);
-			registerMavenModulePoms(normalizedPom, visited);
 		}
 	}
 

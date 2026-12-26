@@ -12,11 +12,18 @@ package org.springframework.ide.vscode.commons.maven.java;
 
 import java.io.File;
 import java.nio.file.Path;
+import java.util.HashSet;
+import java.util.Set;
+
+import org.apache.maven.project.MavenProject;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import org.springframework.ide.vscode.commons.languageserver.Sts4LanguageServer;
 import org.springframework.ide.vscode.commons.languageserver.java.AbstractFileToProjectCache;
 import org.springframework.ide.vscode.commons.languageserver.java.JavadocService;
 import org.springframework.ide.vscode.commons.maven.MavenCore;
+import org.springframework.ide.vscode.commons.maven.MavenException;
 
 /**
  * Cache for Maven projects
@@ -24,6 +31,8 @@ import org.springframework.ide.vscode.commons.maven.MavenCore;
  * @author Alex Boyko
  */
 public class MavenProjectCache extends AbstractFileToProjectCache<MavenJavaProject> {
+
+	private static final Logger log = LoggerFactory.getLogger(MavenProjectCache.class);
 
 	private MavenCore maven;
 	private JavadocService javadocService;
@@ -49,5 +58,63 @@ public class MavenProjectCache extends AbstractFileToProjectCache<MavenJavaProje
 			);
 		loadModel(mavenJavaProject);
 		return mavenJavaProject;
+	}
+
+	/**
+	 * A directory with a <code>pom.xml</code> holds a Maven build: its project and the projects of its modules,
+	 * recursively, are registered.
+	 */
+	@Override
+	public boolean discoverProjects(File directory) {
+		File pom = new File(directory, MavenCore.POM_XML);
+		if (!pom.isFile()) {
+			return false;
+		}
+		log.info("Found Maven project: {}", pom.getAbsolutePath());
+		File normalizedPom = pom.toPath().toAbsolutePath().normalize().toFile();
+		project(normalizedPom);
+		registerModules(normalizedPom, new HashSet<>());
+		return true;
+	}
+
+	/**
+	 * The visited set prevents cycles and duplicate processing.
+	 */
+	private void registerModules(File pomFile, Set<Path> visited) {
+		Path pomPath = pomFile.toPath().toAbsolutePath().normalize();
+		if (!visited.add(pomPath)) {
+			return;
+		}
+
+		MavenProject project;
+		try {
+			project = maven.readProject(pomFile, false);
+		}
+		catch (MavenException | RuntimeException e) {
+			log.debug("Cannot read Maven project model, module discovery may be incomplete: {}", pomPath, e);
+			return;
+		}
+
+		File parentDir = pomFile.getAbsoluteFile().getParentFile();
+		if (parentDir == null) {
+			return;
+		}
+
+		for (String module : project.getModules()) {
+			File modulePom = new File(new File(parentDir, module), MavenCore.POM_XML);
+			if (!modulePom.isFile()) {
+				continue;
+			}
+
+			Path modulePath = modulePom.toPath().toAbsolutePath().normalize();
+			if (visited.contains(modulePath)) {
+				continue;
+			}
+
+			log.debug("Found Maven module: {}", modulePath);
+			File normalizedPom = modulePath.toFile();
+			project(normalizedPom);
+			registerModules(normalizedPom, visited);
+		}
 	}
 }

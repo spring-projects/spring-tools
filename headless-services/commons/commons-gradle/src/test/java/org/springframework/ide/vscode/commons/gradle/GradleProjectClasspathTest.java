@@ -46,10 +46,9 @@ class GradleProjectClasspathTest {
 		when(noModules.iterator()).thenReturn(Collections.emptyIterator());
 		IdeaProject ideaProject = mock(IdeaProject.class);
 		doReturn(noModules).when(ideaProject).getModules();
-		GradleCore gradle = mock(GradleCore.class);
-		when(gradle.getModel(dir, IdeaProject.class)).thenReturn(ideaProject);
+		GradleBuildModel model = new GradleBuildModel(ideaProject, null);
 
-		GradleException e = assertThrows(GradleException.class, () -> new GradleProjectClasspath(gradle, dir));
+		GradleException e = assertThrows(GradleException.class, () -> new GradleProjectClasspath(model, dir));
 
 		assertTrue(e.getMessage().contains("No Gradle project found in " + dir), e.getMessage());
 	}

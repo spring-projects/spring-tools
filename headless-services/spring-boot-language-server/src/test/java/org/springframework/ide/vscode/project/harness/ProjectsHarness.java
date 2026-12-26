@@ -1,5 +1,5 @@
 /*******************************************************************************
- * Copyright (c) 2016, 2024 Pivotal, Inc.
+ * Copyright (c) 2016, 2026 Pivotal, Inc.
  * All rights reserved. This program and the accompanying materials
  * are made available under the terms of the Eclipse Public License v1.0
  * which accompanies this distribution, and is available at
@@ -22,6 +22,7 @@ import java.util.function.Function;
 import org.apache.commons.io.FileUtils;
 import org.springframework.ide.vscode.commons.java.DelegatingCachedClasspath;
 import org.springframework.ide.vscode.commons.java.IJavaProject;
+import org.springframework.ide.vscode.commons.java.IProjectBuild;
 import org.springframework.ide.vscode.commons.java.LegacyJavaProject;
 import org.springframework.ide.vscode.commons.javadoc.JavaDocProviders;
 import org.springframework.ide.vscode.commons.maven.MavenBuilder;
@@ -104,8 +105,13 @@ public class ProjectsHarness {
 	}
 
 	public static final IJavaProject dummyProject() throws URISyntaxException {
-		return new LegacyJavaProject(new BasicFileObserver(), new URI("file:///someplace/nonexistent"), null,
-				new DelegatingCachedClasspath(() -> null, null), (uri, cpe) -> JavaDocProviders.createFor(cpe), null);
+		return new LegacyJavaProject(new BasicFileObserver(), new URI("file:///someplace/nonexistent"),
+				new DelegatingCachedClasspath(() -> null, null), (uri, cpe) -> JavaDocProviders.createFor(cpe)) {
+			@Override
+			public IProjectBuild getProjectBuild() {
+				return null;
+			}
+		};
 	}
 
 	private ProjectsHarness(FileObserver fileObserver) {

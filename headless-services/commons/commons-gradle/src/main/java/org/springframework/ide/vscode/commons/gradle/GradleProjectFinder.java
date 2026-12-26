@@ -1,5 +1,5 @@
 /*******************************************************************************
- * Copyright (c) 2017, 2019 Pivotal, Inc.
+ * Copyright (c) 2017, 2026 Pivotal, Inc.
  * All rights reserved. This program and the accompanying materials
  * are made available under the terms of the Eclipse Public License v1.0
  * which accompanies this distribution, and is available at
@@ -11,16 +11,11 @@
 package org.springframework.ide.vscode.commons.gradle;
 
 import java.io.File;
-import java.nio.file.FileSystems;
-import java.nio.file.PathMatcher;
-import java.util.Arrays;
 import java.util.Collection;
-import java.util.List;
 import java.util.Optional;
 
 import org.springframework.ide.vscode.commons.java.IJavaProject;
 import org.springframework.ide.vscode.commons.languageserver.java.FileBasedJavaProjectFinder;
-import org.springframework.ide.vscode.commons.util.FileUtils;
 
 /**
  * Finder for Gradle Projects
@@ -29,11 +24,6 @@ import org.springframework.ide.vscode.commons.util.FileUtils;
  *
  */
 public class GradleProjectFinder extends FileBasedJavaProjectFinder {
-
-	private static List<PathMatcher> PATH_MATCHERS = Arrays.asList(
-			FileSystems.getDefault().getPathMatcher("glob:**/" + GradleCore.GRADLE_BUILD_FILE),
-			FileSystems.getDefault().getPathMatcher("glob:" + GradleCore.GLOB_GRADLE_FILE)
-		);
 
 	private GradleProjectCache cache;
 
@@ -44,7 +34,16 @@ public class GradleProjectFinder extends FileBasedJavaProjectFinder {
 
 	@Override
 	public Optional<IJavaProject> find(File file) {
-		return FileUtils.findFile(file, PATH_MATCHERS, true).map(f -> cache.project(f));
+		if (file != null && file.exists()) {
+			// the nearest directory upwards that is a project: a known one, which needs no build file of its own, or one with a build file
+			for (File dir = file.isDirectory() ? file : file.getParentFile(); dir != null; dir = dir.getParentFile()) {
+				if (cache.hasProject(dir) || GradleCore.findBuildFile(dir).isPresent()) {
+					return Optional.ofNullable(cache.project(dir));
+				}
+			}
+
+		}
+		return Optional.empty();
 	}
 
 	@Override

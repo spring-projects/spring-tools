@@ -1,5 +1,5 @@
 /*******************************************************************************
- * Copyright (c) 2024 Broadcom
+ * Copyright (c) 2024, 2026 Broadcom
  * All rights reserved. This program and the accompanying materials
  * are made available under the terms of the Eclipse Public License v1.0
  * which accompanies this distribution, and is available at
@@ -15,20 +15,29 @@ import java.util.List;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
+import org.eclipse.jdt.core.dom.AST;
 import org.eclipse.jdt.core.dom.ASTNode;
+import org.eclipse.jdt.core.dom.AbstractTypeDeclaration;
 import org.eclipse.jdt.core.dom.Annotation;
-import org.eclipse.jdt.core.dom.IAnnotationBinding;
+import org.eclipse.jdt.core.dom.FieldDeclaration;
+import org.eclipse.jdt.core.dom.ITypeBinding;
+import org.eclipse.jdt.core.dom.IVariableBinding;
 import org.eclipse.jdt.core.dom.MethodDeclaration;
-import org.eclipse.jdt.core.dom.TypeDeclaration;
+import org.eclipse.jdt.core.dom.PrimitiveType;
+import org.eclipse.jdt.core.dom.SingleVariableDeclaration;
+import org.eclipse.jdt.core.dom.VariableDeclarationFragment;
 import org.springframework.ide.vscode.boot.index.SpringMetamodelIndex;
 import org.springframework.ide.vscode.boot.java.Annotations;
 import org.springframework.ide.vscode.boot.java.annotations.AnnotationAttributeCompletionProvider;
 import org.springframework.ide.vscode.boot.java.annotations.AnnotationAttributeProposal;
+import org.springframework.ide.vscode.boot.java.utils.ASTUtils;
 import org.springframework.ide.vscode.commons.java.IJavaProject;
 import org.springframework.ide.vscode.commons.protocol.spring.Bean;
+import org.springframework.util.ClassUtils;
 
 /**
  * @author Martin Lippert
+ * @author 박재홍
  */
 public class QualifierCompletionProvider implements AnnotationAttributeCompletionProvider {
 	
@@ -43,14 +52,19 @@ public class QualifierCompletionProvider implements AnnotationAttributeCompletio
 
 		Bean[] beans = this.springIndex.getBeansOfProject(project.getElementName());
 		
-		boolean isOnType = isAnnotationOnType(node);
-		boolean isOnBeanMethod = isOnBeanMethod(node);
+		Annotation annotation = findAnnotation(node);
+		ASTNode declaration = annotation != null ? annotation.getParent() : null;
 
 		Stream<String> candidates = findAllQualifiers(beans);
-		if (!isOnType && !isOnBeanMethod) {
-			candidates = Stream.concat(candidates, Arrays.stream(beans).map(bean -> bean.getName()));
+		if (!(declaration instanceof AbstractTypeDeclaration)
+				&& !(declaration instanceof MethodDeclaration method && ASTUtils.getBeanAnnotation(method) != null)) {
+			ITypeBinding injectionType = getInjectionType(declaration);
+			Stream<String> beanNames = Arrays.stream(beans)
+					.filter(bean -> injectionType == null || matchesInjectionType(bean, injectionType, node.getAST()))
+					.map(Bean::getName);
+			candidates = Stream.concat(candidates, beanNames);
 		}
-		
+
 		return candidates
 				.distinct()
 				.map(qualifier -> new AnnotationAttributeProposal(qualifier))
@@ -79,47 +93,42 @@ public class QualifierCompletionProvider implements AnnotationAttributeCompletio
 		return Stream.concat(qualifiersFromBeans, qualifiersFromInjectionPoints);
 	}
 
-	private boolean isAnnotationOnType(ASTNode node) {
-		while (node != null) {
-			if (node instanceof MethodDeclaration) {
-				return false;
-			}
-			else if (node instanceof TypeDeclaration) {
-				return true;
-			}
-			
-			node = node.getParent();
+	private boolean matchesInjectionType(Bean bean, ITypeBinding injectionType, AST ast) {
+		// A Kotlin factory method with an inferred return type may be indexed as Object.
+		String type = bean.getType();
+		if (type == null || type.isBlank() || Object.class.getName().equals(type)) {
+			return true;
 		}
-		
-		return false;
-	}
-	
-	private boolean isOnBeanMethod(ASTNode node) {
-		Annotation annotation = findAnnotation(node);
-		if (annotation != null) {
-			if (annotation.getParent() instanceof MethodDeclaration) {
-				MethodDeclaration method = (MethodDeclaration) annotation.getParent();
-				return hasBeanAnnotation(method);
-			}
+		if (PrimitiveType.toCode(type) != null) {
+			// A primitive factory method return type is boxed when Spring creates the bean.
+			ITypeBinding primitive = ast.resolveWellKnownType(type);
+			return primitive == null || primitive.isAssignmentCompatible(injectionType);
 		}
-		return false;
+		return bean.isTypeCompatibleWith(injectionType.getQualifiedName());
 	}
 
-	private boolean hasBeanAnnotation(MethodDeclaration method) {
-		List<?> modifiers = method.modifiers();
-		for (Object modifier : modifiers) {
-			if (modifier instanceof Annotation) {
-				Annotation annotation = (Annotation) modifier;
-				IAnnotationBinding annotationBinding = annotation.resolveAnnotationBinding();
-				String type = annotationBinding.getAnnotationType().getBinaryName();
-
-				if (type != null && Annotations.BEAN.equals(type)) {
-					return true;
-				}
-			}
+	private ITypeBinding getInjectionType(ASTNode declaration) {
+		IVariableBinding variable = switch (declaration) {
+			case SingleVariableDeclaration parameter -> parameter.resolveBinding();
+			case FieldDeclaration field when field.fragments().size() == 1 ->
+					((VariableDeclarationFragment) field.fragments().get(0)).resolveBinding();
+			case null, default -> null;
+		};
+		ITypeBinding type = variable != null ? variable.getType() : null;
+		// The declared type of a collection or wrapper may differ from the beans being injected.
+		if (type == null || type.isRecovered() || type.isArray() || type.isTypeVariable()
+				|| type.isParameterizedType() || type.isRawType() || Object.class.getName().equals(type.getQualifiedName())) {
+			return null;
 		}
-		
-		return false;
+		if (type.isPrimitive()) {
+			Class<?> primitive = ClassUtils.resolvePrimitiveClassName(type.getName());
+			if (primitive == null) {
+				return null;
+			}
+			String wrapper = ClassUtils.resolvePrimitiveIfNecessary(primitive).getName();
+			return declaration.getAST().resolveWellKnownType(wrapper);
+		}
+		return type;
 	}
 
 	private Annotation findAnnotation(ASTNode node) {

@@ -103,8 +103,8 @@ public class ProjectInformationTest {
 		assertNotNull(bootVersion);
 		assertEquals(4, bootVersion.getMajor());
 		assertEquals(2, bootVersion.getMinor());
-		assertEquals(0, bootVersion.getPatch());
-		assertEquals("4.2.0", bootVersion.toString());
+		assertEquals(1, bootVersion.getPatch());
+		assertEquals("4.2.1", bootVersion.toString());
 	}
 
 	@Test
@@ -128,7 +128,7 @@ public class ProjectInformationTest {
 				.orElse(null);
 
 		assertNotNull(springBoot);
-		assertEquals("4.2.0", springBoot.version());
+		assertEquals("4.2.1", springBoot.version());
 
 		assertTrue(classpath.stream().anyMatch(lib -> lib.name().contains("spring-boot-starter-webmvc")));
 		assertTrue(classpath.stream().anyMatch(lib -> lib.name().contains("spring-boot-starter-actuator")));

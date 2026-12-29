@@ -63,7 +63,7 @@ public enum PluginState implements IIcon {
 	 * by a project
 	 */
 	INCOMPATIBLE(
-			"platform:/plugin/org.springsource.ide.eclipse.commons.frameworks.ui/icons/full/obj16/incompatible.gif",
+			"platform:/plugin/org.springsource.ide.eclipse.commons.frameworks.ui/icons/full/obj16/incompatible.svg",
 			"Plugin is incompatible with the version of the runtime used by the project"), ;
 
 	private String iconLocation;

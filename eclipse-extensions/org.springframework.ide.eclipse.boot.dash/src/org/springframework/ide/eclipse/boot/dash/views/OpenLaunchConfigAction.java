@@ -31,8 +31,7 @@ public class OpenLaunchConfigAction extends AbstractBootDashElementsAction {
 		super(params);
 		this.setText("Open Config");
 		this.setToolTipText("Open the launch configuration associated with the selected element, if one exists, or create one if it doesn't.");
-		this.setImageDescriptor(BootDashActivator.getImageDescriptor("icons/write_obj.png"));
-		this.setDisabledImageDescriptor(BootDashActivator.getImageDescriptor("icons/write_obj_disabled.png"));
+		this.setImageDescriptor(BootDashActivator.getImageDescriptor("icons/write_obj.svg"));
 	}
 
 	@Override

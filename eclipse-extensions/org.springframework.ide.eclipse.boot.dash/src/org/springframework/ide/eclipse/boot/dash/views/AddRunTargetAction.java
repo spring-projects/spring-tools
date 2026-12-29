@@ -35,8 +35,7 @@ public class AddRunTargetAction extends AbstractBootDashAction {
 		this.targets = targets;
 		this.setText("Add a "+runTargetType.getName()+" Target");
 		this.setToolTipText("Configure a connection to "+runTargetType.getName()+" and add it as a new section to the Boot Dashboard");
-		this.setImageDescriptor(BootDashActivator.getImageDescriptor("icons/add_target.png"));
-		this.setDisabledImageDescriptor(BootDashActivator.getImageDescriptor("icons/add_target_disabled.png"));
+		this.setImageDescriptor(BootDashActivator.getImageDescriptor("icons/add_target.svg"));
 		setEnabled(true);
 		setVisible(true);
 	}

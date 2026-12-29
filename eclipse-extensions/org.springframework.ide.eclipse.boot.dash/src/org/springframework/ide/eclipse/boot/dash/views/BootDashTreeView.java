@@ -240,7 +240,7 @@ public class BootDashTreeView extends ViewPartWithSections implements ITabbedPro
 	}
 
 	private MenuManager createAddRunTargetMenuManager() {
-		final MenuManager menu = new MenuManager("Add Run Target...", BootDashActivator.getImageDescriptor("icons/add_target.png"), null);
+		final MenuManager menu = new MenuManager("Add Run Target...", BootDashActivator.getImageDescriptor("icons/add_target.svg"), null);
 		for (AddRunTargetAction a : actions.getAddRunTargetActions()) {
 			menu.add(a);
 		}
@@ -255,8 +255,7 @@ public class BootDashTreeView extends ViewPartWithSections implements ITabbedPro
 			toolbar.add(action);
 		} else {
 			Action dropdownAction=new Action("Create Target",SWT.DROP_DOWN){};
-			dropdownAction.setImageDescriptor(BootDashActivator.getImageDescriptor("icons/add_target.png"));
-			dropdownAction.setDisabledImageDescriptor(BootDashActivator.getImageDescriptor("icons/add_target_disabled.png"));
+			dropdownAction.setImageDescriptor(BootDashActivator.getImageDescriptor("icons/add_target.svg"));
 			dropdownAction.setMenuCreator(new IMenuCreator() {
 				Menu theMenu;
 

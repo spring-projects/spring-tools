@@ -53,7 +53,7 @@ public class SpringSymbolsView extends ViewPartWithSections {
 
 	private SpringSymbolsViewModel model;
 
-	Action newViewAction = new Action("New View", GotoSymbolPlugin.getImageDescriptor("icons/add_target.png")) {
+	Action newViewAction = new Action("New View", GotoSymbolPlugin.getImageDescriptor("icons/add_target.svg")) {
 		@Override
 		public void run() {
 			try {
@@ -67,7 +67,7 @@ public class SpringSymbolsView extends ViewPartWithSections {
 		}
 	};
 	
-	Action refreshAction = new Action("Refresh", GotoSymbolPlugin.getImageDescriptor("icons/refresh.png")) {
+	Action refreshAction = new Action("Refresh", GotoSymbolPlugin.getImageDescriptor("icons/refresh.svg")) {
 		@Override
 		public void run() {
 			model.refreshButton.increment();

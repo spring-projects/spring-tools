@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+
+<svg
+   width="16"
+   height="16"
+   id="svg2"
+   version="1.1"
+   xmlns:xlink="http://www.w3.org/1999/xlink"
+   xmlns="http://www.w3.org/2000/svg">
+  <defs
+     id="defs4" />
+  <g
+     id="layer1"
+     style="display:inline"
+     transform="translate(0,-1036.3622)">
+    <g
+       style="display:inline"
+       id="g4794"
+       transform="matrix(0.97551468,0,0,0.97551468,9.2809852,25.497327)">
+      <path
+         style="display:inline;fill:#000000;fill-opacity:1;stroke:none"
+         d="m 4.0078125,4.96875 0.029297,1.0214844 0.9003906,0 2.2949219,2.296875 0,0.40625 -2.2949219,2.2968746 -0.9003906,0 -0.029297,1.021485 1.9511719,0 2.0488281,-2.0507815 2.0507815,2.0507815 1.951172,0 -0.03125,-1.021485 -0.898438,0 -2.3027342,-2.302734 -0.013672,0.00781 0,-0.4101563 0.013672,0.00781 2.3027342,-2.3027344 0.898438,0 0.03125,-1.0214844 -1.951172,0 L 8.0078125,7.0195312 5.9589844,4.96875 Z"
+         id="close_x"
+         transform="matrix(1.0250999,0,0,1.0250999,-9.513937,1036.2375)" />
+      <image
+         y="1036.2374"
+         x="6.8876615"
+         id="image4179"
+         xlink:href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAABHNCSVQICAgIfAhkiAAAAEtJREFU OI1j/P//PwMlgIki3cPUAIcEh/+MjIwYIYtLnOH///8Y2D7e/j9ECjsfGWM1AFkTPs14DSBkM21d QFEY4FKMS5xxNC8wAABoIAhpDX9ijgAAAABJRU5ErkJggg== "
+         style="image-rendering:optimizeSpeed"
+         preserveAspectRatio="none"
+         height="16.401598"
+         width="16.401598" />
+    </g>
+  </g>
+</svg>

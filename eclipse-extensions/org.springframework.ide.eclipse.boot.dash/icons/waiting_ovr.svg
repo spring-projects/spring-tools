@@ -1,0 +1,95 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+
+<svg
+   width="8"
+   height="8"
+   id="svg2"
+   version="1.1"
+   xmlns:xlink="http://www.w3.org/1999/xlink"
+   xmlns="http://www.w3.org/2000/svg">
+  <defs
+     id="defs4">
+    <linearGradient
+       id="linearGradient13831">
+      <stop
+         style="stop-color:#055797;stop-opacity:1;"
+         offset="0"
+         id="stop13833" />
+      <stop
+         style="stop-color:#184785;stop-opacity:1"
+         offset="1"
+         id="stop13835" />
+    </linearGradient>
+    <linearGradient
+       id="linearGradient13755">
+      <stop
+         style="stop-color:#f1fdfc;stop-opacity:1"
+         offset="0"
+         id="stop13757" />
+      <stop
+         id="stop13765"
+         offset="0.45454547"
+         style="stop-color:#dbeff9;stop-opacity:1" />
+      <stop
+         id="stop13763"
+         offset="0.54545456"
+         style="stop-color:#cee4f0;stop-opacity:1" />
+      <stop
+         style="stop-color:#def1fa;stop-opacity:1"
+         offset="1"
+         id="stop13759" />
+    </linearGradient>
+    <linearGradient
+       xlink:href="#linearGradient13755"
+       id="linearGradient8584"
+       gradientUnits="userSpaceOnUse"
+       x1="28.004765"
+       y1="-5.6084509"
+       x2="28.004765"
+       y2="1.6087028"
+       gradientTransform="matrix(0.55132678,0,0,0.55132798,-1.6143799,1062.8696)" />
+    <linearGradient
+       xlink:href="#linearGradient13831"
+       id="linearGradient8586"
+       gradientUnits="userSpaceOnUse"
+       x1="30.033665"
+       y1="-6.1109905"
+       x2="30.033665"
+       y2="1.9089624"
+       gradientTransform="matrix(0.55132678,0,0,0.55132798,-1.6143799,1062.8696)" />
+  </defs>
+  <g
+     id="layer1"
+     style="display:inline"
+     transform="translate(0,-1044.3622)">
+    <g
+       style="display:inline"
+       id="g8159"
+       transform="translate(-8.2201163,-12.904699)">
+      <ellipse
+         cy="1061.767"
+         cx="12.720117"
+         style="fill:url(#linearGradient8584);fill-opacity:1;stroke:url(#linearGradient8586);stroke-width:1.03047395;stroke-linecap:round;stroke-linejoin:round;stroke-miterlimit:4;stroke-dasharray:none;stroke-opacity:1"
+         id="path13745"
+         rx="2.9847631"
+         ry="2.9847696" />
+      <path
+         style="fill:none;stroke:#1f4a83;stroke-width:0.824;stroke-linecap:round;stroke-linejoin:round;stroke-miterlimit:4;stroke-dasharray:none;stroke-opacity:1"
+         d="m 12.720117,1062.8618 0,-2.1896"
+         id="path13811" />
+      <image
+         y="1057.2668"
+         x="-0.77988368"
+         id="image4214"
+         xlink:href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAYAAADED76LAAAABHNCSVQICAgIfAhkiAAAAOVJREFU GJVNj7FKwwAABS8lQ7/BhiBWrGKikwjdMgkdBMHqqLuji6t+guDs0iWD0KlgQHSQUNAU0hYUGoSG ThVElFAwlOfSijc9OG54hiRm/I1/GOZc+kHMzXWXzteI7Q+b3XOHuufInMvHuyFHp1UuXZuol9J6 6M9SSQfHDTXbica5tFi70DiXmu1E+2cNFQCe34dUyiWyyRSzWCSbTKmUS3T6KQUA17IIowGf3xnK f9g7uSKMBqyvLGBIkh/E3D694VXX2Fi16L6OuA9f2NlawpjdlB/E+K0ecZKyuWxzWHOpew6/5Btq HfOFlx4AAAAASUVORK5CYII= "
+         style="image-rendering:optimizeSpeed"
+         preserveAspectRatio="none"
+         height="8"
+         width="8" />
+      <path
+         style="display:inline;fill:none;stroke:#1f4a83;stroke-width:0.82437915;stroke-linecap:round;stroke-linejoin:round;stroke-miterlimit:4;stroke-dasharray:none;stroke-opacity:1"
+         d="m 12.638176,1062.8547 1.459752,0"
+         id="path13811-0" />
+    </g>
+  </g>
+</svg>

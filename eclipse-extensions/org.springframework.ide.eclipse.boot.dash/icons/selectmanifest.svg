@@ -1,0 +1,184 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+
+<svg
+   width="16"
+   height="16"
+   id="svg2"
+   version="1.1"
+   xmlns:xlink="http://www.w3.org/1999/xlink"
+   xmlns="http://www.w3.org/2000/svg">
+  <defs
+     id="defs4">
+    <linearGradient
+       id="linearGradient5238">
+      <stop
+         style="stop-color:#6d83ac;stop-opacity:1"
+         offset="0"
+         id="stop5240" />
+      <stop
+         style="stop-color:#aeb9ce;stop-opacity:1"
+         offset="1"
+         id="stop5242" />
+    </linearGradient>
+    <linearGradient
+       xlink:href="#linearGradient5238"
+       id="linearGradient5244"
+       x1="12.531334"
+       y1="1041.9091"
+       x2="8.8389864"
+       y2="1041.9091"
+       gradientUnits="userSpaceOnUse" />
+    <linearGradient
+       id="linearGradient5238-1">
+      <stop
+         style="stop-color:#6d83ac;stop-opacity:1"
+         offset="0"
+         id="stop5240-9" />
+      <stop
+         style="stop-color:#aeb9ce;stop-opacity:1"
+         offset="1"
+         id="stop5242-5" />
+    </linearGradient>
+    <linearGradient
+       gradientTransform="matrix(1.1377778,0,0,1,-0.90159722,3.9807458)"
+       y2="1041.9091"
+       x2="8.8389864"
+       y1="1041.9091"
+       x1="12.531334"
+       gradientUnits="userSpaceOnUse"
+       id="linearGradient5261"
+       xlink:href="#linearGradient5238-1" />
+    <linearGradient
+       id="linearGradient5238-1-3">
+      <stop
+         style="stop-color:#6d83ac;stop-opacity:1"
+         offset="0"
+         id="stop5240-9-6" />
+      <stop
+         style="stop-color:#aeb9ce;stop-opacity:1"
+         offset="1"
+         id="stop5242-5-0" />
+    </linearGradient>
+    <linearGradient
+       y2="1041.9091"
+       x2="8.8389864"
+       y1="1041.9091"
+       x1="12.531334"
+       gradientTransform="matrix(0.84444446,0,0,1,0.81631946,5.9182454)"
+       gradientUnits="userSpaceOnUse"
+       id="linearGradient5295"
+       xlink:href="#linearGradient5238-1-3" />
+    <linearGradient
+       id="linearGradient5238-1-3-6">
+      <stop
+         style="stop-color:#6d83ac;stop-opacity:1"
+         offset="0"
+         id="stop5240-9-6-9" />
+      <stop
+         style="stop-color:#aeb9ce;stop-opacity:1"
+         offset="1"
+         id="stop5242-5-0-3" />
+    </linearGradient>
+    <linearGradient
+       y2="1041.9091"
+       x2="8.8389864"
+       y1="1041.9091"
+       x1="12.531334"
+       gradientTransform="translate(-0.07812493,7.9807454)"
+       gradientUnits="userSpaceOnUse"
+       id="linearGradient5329"
+       xlink:href="#linearGradient5238-1-3-6" />
+    <linearGradient
+       id="linearGradient5238-1-3-6-4">
+      <stop
+         style="stop-color:#6d83ac;stop-opacity:1"
+         offset="0"
+         id="stop5240-9-6-9-8" />
+      <stop
+         style="stop-color:#aeb9ce;stop-opacity:1"
+         offset="1"
+         id="stop5242-5-0-3-1" />
+    </linearGradient>
+    <linearGradient
+       y2="1041.9091"
+       x2="8.8389864"
+       y1="1041.9091"
+       x1="12.531334"
+       gradientTransform="matrix(1.2844444,0,0,1,-1.7136804,9.918245)"
+       gradientUnits="userSpaceOnUse"
+       id="linearGradient5363"
+       xlink:href="#linearGradient5238-1-3-6-4" />
+    <linearGradient
+       gradientTransform="translate(7.1228027e-8,1.9687552)"
+       xlink:href="#linearGradient5238"
+       id="linearGradient5244-9"
+       x1="12.531334"
+       y1="1041.9091"
+       x2="8.8389864"
+       y2="1041.9091"
+       gradientUnits="userSpaceOnUse" />
+  </defs>
+  <g
+     id="layer1"
+     style="display:inline"
+     transform="translate(0,-1036.3622)">
+    <g
+       id="g5382"
+       transform="translate(-2.6516505,-3.0052039)">
+      <rect
+         ry="0.515625"
+         rx="0"
+         y="1041.3934"
+         x="5.75"
+         height="1.03125"
+         width="10.90165"
+         id="rect5226"
+         style="color:#000000;display:inline;overflow:visible;visibility:visible;opacity:1;fill:url(#linearGradient5244);fill-opacity:1;fill-rule:nonzero;stroke:none;stroke-width:1.10000002;marker:none;enable-background:accumulate" />
+      <rect
+         ry="0.42723665"
+         rx="0"
+         y="1045.3741"
+         x="5.640625"
+         height="0.94286168"
+         width="7.7569323"
+         id="rect5226-0"
+         style="color:#000000;display:inline;overflow:visible;visibility:visible;fill:url(#linearGradient5261);fill-opacity:1;fill-rule:nonzero;stroke:none;stroke-width:1.10000002;marker:none;enable-background:accumulate" />
+      <rect
+         ry="0.44933373"
+         rx="0"
+         y="1047.3337"
+         x="5.5392923"
+         height="1.0091529"
+         width="11.002982"
+         id="rect5226-0-1"
+         style="color:#000000;display:inline;overflow:visible;visibility:visible;fill:url(#linearGradient5295);fill-opacity:1;fill-rule:nonzero;stroke:none;stroke-width:1.10000002;marker:none;enable-background:accumulate" />
+      <rect
+         ry="0.45446542"
+         rx="0"
+         y="1049.3521"
+         x="5.5392923"
+         height="0.97522211"
+         width="11.023208"
+         id="rect5226-0-1-8"
+         style="color:#000000;display:inline;overflow:visible;visibility:visible;fill:url(#linearGradient5329);fill-opacity:1;fill-rule:nonzero;stroke:none;stroke-width:1.10000002;marker:none;enable-background:accumulate" />
+      <rect
+         ry="0.44933611"
+         rx="0"
+         y="1051.3337"
+         x="5.5392923"
+         height="1.00916"
+         width="7.9705887"
+         id="rect5226-0-1-8-9"
+         style="color:#000000;display:inline;overflow:visible;visibility:visible;fill:url(#linearGradient5363);fill-opacity:1;fill-rule:nonzero;stroke:none;stroke-width:1.10000002;marker:none;enable-background:accumulate" />
+      <rect
+         ry="0.515625"
+         rx="0"
+         y="1043.3622"
+         x="5.75"
+         height="1.03125"
+         width="10.90165"
+         id="rect5226-5"
+         style="color:#000000;display:inline;overflow:visible;visibility:visible;opacity:1;fill:url(#linearGradient5244-9);fill-opacity:1;fill-rule:nonzero;stroke:none;stroke-width:1.10000002;marker:none;enable-background:accumulate" />
+    </g>
+  </g>
+</svg>

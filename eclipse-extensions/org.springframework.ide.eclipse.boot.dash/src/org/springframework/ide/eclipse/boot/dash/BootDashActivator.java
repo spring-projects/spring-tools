@@ -176,8 +176,8 @@ public class BootDashActivator extends AbstractUIPlugin {
 		super.initializeImageRegistry(reg);
 		reg.put(DT_ICON_ID, getImageDescriptor("/icons/DT.png"));
 		reg.put(CLOUD_ICON, getImageDescriptor("/icons/cloud_obj.png"));
-		reg.put(MANIFEST_ICON, getImageDescriptor("icons/selectmanifest.gif"));
-		reg.put(REFRESH_ICON, getImageDescriptor("/icons/refresh.png"));
+		reg.put(MANIFEST_ICON, getImageDescriptor("icons/selectmanifest.svg"));
+		reg.put(REFRESH_ICON, getImageDescriptor("/icons/refresh.svg"));
 		reg.put(SERVICE_ICON, getImageDescriptor("icons/service.png"));
 		reg.put(SERVICE_INACTIVE_ICON, getImageDescriptor("icons/service-inactive.png"));
 		reg.put(BOOT_ICON, getImageDescriptor("icons/boot-icon.png"));

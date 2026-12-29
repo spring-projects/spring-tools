@@ -19,7 +19,7 @@ public class OpenInBrowserAction extends AbstractBootDashElementsAction {
 		super(params);
 		this.setText("Open Web Browser");
 		this.setToolTipText("Open a Web Browser on the default URL");
-		this.setImageDescriptor(BootDashActivator.getImageDescriptor("icons/open_browser.png"));
+		this.setImageDescriptor(BootDashActivator.getImageDescriptor("icons/open_browser.svg"));
 		this.setDisabledImageDescriptor(BootDashActivator.getImageDescriptor("icons/open_browser_disabled.png"));
 	}
 

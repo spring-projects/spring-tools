@@ -46,8 +46,7 @@ public class DeleteElementsAction<T extends RunTargetType> extends AbstractBootD
 		context.assertDefinitionFor(UserInteractions.class);
 		this.setText("Delete Elements");
 		this.setToolTipText("Delete the selected elements.");
-		this.setImageDescriptor(BootDashActivator.getImageDescriptor("icons/delete_app.png"));
-		this.setDisabledImageDescriptor(BootDashActivator.getImageDescriptor("icons/delete_app_disabled.png"));
+		this.setImageDescriptor(BootDashActivator.getImageDescriptor("icons/delete_app.svg"));
 	}
 
 	@Override

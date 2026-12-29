@@ -29,8 +29,7 @@ public class OpenConsoleAction extends AbstractBootDashElementsAction {
 		super(params);
 		this.setText("Open Console");
 		this.setToolTipText("Open Console");
-		this.setImageDescriptor(BootDashActivator.getImageDescriptor("icons/open_console.png"));
-		this.setDisabledImageDescriptor(BootDashActivator.getImageDescriptor("icons/open_console_disabled.png"));
+		this.setImageDescriptor(BootDashActivator.getImageDescriptor("icons/open_console.svg"));
 	}
 
 	@Override

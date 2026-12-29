@@ -21,7 +21,7 @@ public class DuplicateConfigAction extends AbstractBootDashElementsAction {
 
 	public DuplicateConfigAction(Params params) {
 		super(params);
-		this.setImageDescriptor(BootDashActivator.getImageDescriptor("icons/copy.png"));
+		this.setImageDescriptor(BootDashActivator.getImageDescriptor("icons/copy.svg"));
 		this.setText("Duplicate Config");
 		this.setToolTipText("Make a copy of this element's LaunchConfiguration");
 	}

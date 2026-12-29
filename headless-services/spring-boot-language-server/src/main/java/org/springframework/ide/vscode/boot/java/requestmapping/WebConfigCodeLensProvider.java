@@ -10,6 +10,8 @@
  *******************************************************************************/
 package org.springframework.ide.vscode.boot.java.requestmapping;
 
+import java.net.URI;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
 
@@ -25,6 +27,7 @@ import org.eclipse.lsp4j.Position;
 import org.eclipse.lsp4j.Range;
 import org.eclipse.lsp4j.ShowDocumentParams;
 import org.eclipse.lsp4j.jsonrpc.CancelChecker;
+import org.jmolecules.stereotype.tooling.LabelUtils;
 import org.springframework.ide.vscode.boot.app.BootJavaConfig;
 import org.springframework.ide.vscode.boot.app.BootLanguageServerInitializer;
 import org.springframework.ide.vscode.boot.app.FeatureFlag;
@@ -37,6 +40,7 @@ import org.springframework.ide.vscode.boot.java.handlers.IndexUpdateCodeLensRefr
 import org.springframework.ide.vscode.commons.java.IJavaProject;
 import org.springframework.ide.vscode.commons.languageserver.java.JavaProjectFinder;
 import org.springframework.ide.vscode.commons.util.BadLocationException;
+import org.springframework.ide.vscode.commons.util.StringUtil;
 import org.springframework.ide.vscode.commons.util.text.TextDocument;
 
 import com.google.common.collect.Streams;
@@ -98,12 +102,12 @@ public class WebConfigCodeLensProvider implements CodeLensProvider {
 		List<WebConfigIndexElement> webConfigFromProperties = new WebConfigPropertiesIndexer().findWebConfigFromProperties(project);
 		
 		Streams.concat(webConfigs.stream(), webConfigFromProperties.stream())
-			.map(webConfig -> createCodeLens(webConfig, node, binding, annotationHierarchies, doc))
+			.map(webConfig -> createCodeLens(webConfig, webConfigs, node, binding, annotationHierarchies, doc))
 			.filter(codeLens -> codeLens != null)
 			.forEach(codeLens -> codeLenses.add(codeLens));
 	}
 
-	private CodeLens createCodeLens(WebConfigIndexElement webConfig, TypeDeclaration node,
+	private CodeLens createCodeLens(WebConfigIndexElement webConfig, List<WebConfigIndexElement> webConfigClasses, TypeDeclaration node,
 			ITypeBinding binding, AnnotationHierarchies annotationHierarchies, TextDocument doc) {
 		Command command = new Command();
 	
@@ -126,7 +130,7 @@ public class WebConfigCodeLensProvider implements CodeLensProvider {
 		}
 
 		// Display label
-		String label = webConfig.getConfigType().getLabel();
+		String label = webConfig.getConfigType().getLabel() + ": " + getSourceName(webConfig, webConfigClasses);
 
 		if (pathPrefixApplies) {
 			label += " - Path Prefix: " + webConfig.getPathPrefix();
@@ -167,5 +171,37 @@ public class WebConfigCodeLensProvider implements CodeLensProvider {
 		}
 
 	}
-	
+
+	/**
+	 * The name of what the code lens navigates to: the properties file, or the web config class - by its
+	 * simple name, as long as that identifies the class among the web config classes of the project.
+	 * Otherwise with its package abbreviated, or in full if the abbreviated names are the same, too.
+	 */
+	private static String getSourceName(WebConfigIndexElement webConfig, List<WebConfigIndexElement> webConfigClasses) {
+		String className = webConfig.getClassName();
+		if (className == null) {
+			return Path.of(URI.create(webConfig.getLocation().getUri())).getFileName().toString();
+		}
+
+		String simpleName = StringUtil.simpleName(className);
+		List<String> sameSimpleName = webConfigClasses.stream()
+				.map(WebConfigIndexElement::getClassName)
+				.filter(other -> !className.equals(other) && simpleName.equals(StringUtil.simpleName(other)))
+				.toList();
+
+		if (sameSimpleName.isEmpty()) {
+			return simpleName;
+		}
+
+		String abbreviatedName = abbreviatePackage(className);
+		return sameSimpleName.stream().map(other -> abbreviatePackage(other)).anyMatch(abbreviatedName::equals)
+				? className
+				: abbreviatedName;
+	}
+
+	private static String abbreviatePackage(String className) {
+		// the default package has nothing to abbreviate (and LabelUtils fails for it)
+		return className.contains(".") ? LabelUtils.abbreviate(className) : className;
+	}
+
 }

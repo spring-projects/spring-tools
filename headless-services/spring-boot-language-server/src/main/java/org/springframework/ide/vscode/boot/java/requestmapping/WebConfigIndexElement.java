@@ -23,6 +23,7 @@ public class WebConfigIndexElement extends AbstractSpringIndexElement {
 	public static final String DEFAULT_VERSION_PARSER = SemanticApiVersionParser.class.getName();
 
 	private final ConfigType configType;
+	private final String className;
 	
 	private final String pathPrefix;
 	private final PathPrefixPredicate pathPrefixPredicate;
@@ -33,11 +34,12 @@ public class WebConfigIndexElement extends AbstractSpringIndexElement {
 
 	private final Location location;
 	
-	public WebConfigIndexElement(ConfigType configType, String pathPrefix, PathPrefixPredicate pathPrefixPredicate,
+	public WebConfigIndexElement(ConfigType configType, String className, String pathPrefix, PathPrefixPredicate pathPrefixPredicate,
 			List<VersioningStrategy> versionSupportStrategies, List<String> supportedVersions, String versionParser,
 			Location location) {
 		
 		this.configType = configType;
+		this.className = className;
 		this.pathPrefix = pathPrefix;
 		this.pathPrefixPredicate = pathPrefixPredicate;
 		this.versionSupportStrategies = versionSupportStrategies;
@@ -48,6 +50,13 @@ public class WebConfigIndexElement extends AbstractSpringIndexElement {
 	
 	public ConfigType getConfigType() {
 		return configType;
+	}
+	
+	/**
+	 * @return the fully qualified name of the web config class, or null if the config doesn't come from a class (e.g. from properties)
+	 */
+	public String getClassName() {
+		return className;
 	}
 	
 	public String getPathPrefix() {
@@ -87,6 +96,7 @@ public class WebConfigIndexElement extends AbstractSpringIndexElement {
 	public static class Builder {
 		
 		private ConfigType configType;
+		private String className = null;
 		
 		private String pathPrefix = null;
 		private PathPrefixPredicate pathPrefixPredicate = null;
@@ -96,6 +106,11 @@ public class WebConfigIndexElement extends AbstractSpringIndexElement {
 		
 		public Builder(ConfigType configType) {
 			this.configType = configType;
+		}
+		
+		public Builder className(String className) {
+			this.className = className;
+			return this;
 		}
 		
 		public Builder pathPrefix(String pathPrefix) {
@@ -124,7 +139,7 @@ public class WebConfigIndexElement extends AbstractSpringIndexElement {
 		}
 		
 		public WebConfigIndexElement buildFor(Location location) {
-			return new WebConfigIndexElement(this.configType, this.pathPrefix, this.pathPrefixPredicate,
+			return new WebConfigIndexElement(this.configType, this.className, this.pathPrefix, this.pathPrefixPredicate,
 					this.versionSupportStrategies, this.supportedVersions, this.versionParser, location);
 		}
 

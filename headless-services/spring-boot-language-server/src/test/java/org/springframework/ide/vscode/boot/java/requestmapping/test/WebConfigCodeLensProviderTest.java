@@ -22,8 +22,10 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
 
 import org.eclipse.lsp4j.CodeLens;
 import org.eclipse.lsp4j.Command;
@@ -79,7 +81,7 @@ public class WebConfigCodeLensProviderTest {
 		Editor editor = harness.newEditor(LanguageId.JAVA, new String(Files.readAllBytes(filePath), StandardCharsets.UTF_8), filePath.toUri().toASCIIString());
 		
 		List<CodeLens> cls = editor.getCodeLenses("MappingClassWithMultipleVersions", 1);
-		assertTrue(contains(cls, "Web Config - Path Prefix: /{version} - Versioning via Request Header: X-API-Version, Path Segment: 0 - Supported Versions: 1.1, 1.2"));
+		assertTrue(contains(cls, "Web Config: WebConfig - Path Prefix: /{version} - Versioning via Request Header: X-API-Version, Path Segment: 0 - Supported Versions: 1.1, 1.2"));
 	}
 	
 	@Test
@@ -104,7 +106,7 @@ public class WebConfigCodeLensProviderTest {
 		Editor editor = harness.newEditor(LanguageId.JAVA, new String(Files.readAllBytes(filePath), StandardCharsets.UTF_8), filePath.toUri().toASCIIString());
 		
 		List<CodeLens> cls = editor.getCodeLenses("MappingClassWithMultipleVersions", 1);
-		assertTrue(contains(cls, "Web Config - Path Prefix: /{webflux-variant-version} - Versioning via Request Header: Webflux-X-API-Version, Path Segment: 0 - Supported Versions: 2.1, 2.2"));
+		assertTrue(contains(cls, "Web Config: WebfluxConfig - Path Prefix: /{webflux-variant-version} - Versioning via Request Header: Webflux-X-API-Version, Path Segment: 0 - Supported Versions: 2.1, 2.2"));
 	}
 	
 	@Test
@@ -114,7 +116,7 @@ public class WebConfigCodeLensProviderTest {
 		Editor editor = harness.newEditor(LanguageId.JAVA, new String(Files.readAllBytes(filePath), StandardCharsets.UTF_8), filePath.toUri().toASCIIString());
 		
 		List<CodeLens> cls = editor.getCodeLenses("MappingClassWithMultipleVersions", 1);
-		assertTrue(contains(cls, "Properties Config - Versioning via Request Header: X-API-Version - Supported Versions: 1"));
+		assertTrue(contains(cls, "Properties Config: application.properties - Versioning via Request Header: X-API-Version - Supported Versions: 1"));
 	}
 	
 	@Test
@@ -124,7 +126,7 @@ public class WebConfigCodeLensProviderTest {
 		Editor editor = harness.newEditor(LanguageId.JAVA, new String(Files.readAllBytes(filePath), StandardCharsets.UTF_8), filePath.toUri().toASCIIString());
 		
 		List<CodeLens> cls = editor.getCodeLenses("MappingClassWithMultipleVersions", 1);
-		assertTrue(contains(cls, "Properties Config - Versioning via Request Header: Webflux-X-API-Version - Supported Versions: 2"));
+		assertTrue(contains(cls, "Properties Config: application-flux.properties - Versioning via Request Header: Webflux-X-API-Version - Supported Versions: 2"));
 	}
 	
 	@Test
@@ -134,7 +136,7 @@ public class WebConfigCodeLensProviderTest {
 		Editor editor = harness.newEditor(LanguageId.JAVA, new String(Files.readAllBytes(filePath), StandardCharsets.UTF_8), filePath.toUri().toASCIIString());
 		
 		List<CodeLens> cls = editor.getCodeLenses("MappingClassWithMultipleVersions", 1);
-		assertTrue(contains(cls, "Properties Config - Versioning via Path Segment: 3, Request Header: X-API-HEADER-VIA-YML - Supported Versions: 2, 3"));
+		assertTrue(contains(cls, "Properties Config: application.yml - Versioning via Path Segment: 3, Request Header: X-API-HEADER-VIA-YML - Supported Versions: 2, 3"));
 	}
 	
 	@Test
@@ -149,7 +151,7 @@ public class WebConfigCodeLensProviderTest {
 		assertFalse(containsPathPrefix(cls, "/{version}"),
 				"Plain @Controller should not receive the MVC path prefix guarded by @RestController predicate");
 		// …but the versioning config is not gated by the predicate and still shows
-		assertTrue(contains(cls, "Web Config - Versioning via Request Header: X-API-Version, Path Segment: 0 - Supported Versions: 1.1, 1.2"));
+		assertTrue(contains(cls, "Web Config: WebConfig - Versioning via Request Header: X-API-Version, Path Segment: 0 - Supported Versions: 1.1, 1.2"));
 	}
 
 	@Test
@@ -174,7 +176,7 @@ public class WebConfigCodeLensProviderTest {
 		List<CodeLens> cls = editor.getCodeLenses("RestControllerInOtherPackage", 1);
 		// WebConfigWithChainedPredicate requires @RestController AND NOT in org.test.versions;
 		// RestControllerInOtherPackage is in org.test.other → predicate MATCHES
-		assertTrue(contains(cls, "Web Config - Path Prefix: /api/v{version}"),
+		assertTrue(contains(cls, "Web Config: WebConfigWithChainedPredicate - Path Prefix: /api/v{version}"),
 				"RestController outside excluded package should receive path prefix from chained predicate config");
 	}
 
@@ -187,7 +189,7 @@ public class WebConfigCodeLensProviderTest {
 		List<CodeLens> cls = editor.getCodeLenses("RestControllerInOtherPackage", 1);
 		// WebConfig uses forAnnotation(RestController.class) — RestControllerInOtherPackage IS
 		// a @RestController → path prefix /{version} and versioning both apply
-		assertTrue(contains(cls, "Web Config - Path Prefix: /{version} - Versioning via Request Header: X-API-Version, Path Segment: 0 - Supported Versions: 1.1, 1.2"),
+		assertTrue(contains(cls, "Web Config: WebConfig - Path Prefix: /{version} - Versioning via Request Header: X-API-Version, Path Segment: 0 - Supported Versions: 1.1, 1.2"),
 				"@RestController should receive the MVC path prefix and versioning from WebConfig");
 	}
 
@@ -201,8 +203,86 @@ public class WebConfigCodeLensProviderTest {
 		// EmptyWebConfig has no configurePathMatch/configureApiVersioning overrides, so it has
 		// no summary to report, but it's still a web config class, so the navigation shortcut
 		// to it should show up regardless
-		assertTrue(contains(cls, "Web Config"),
-				"a web config class without a summary should still get a bare navigation shortcut");
+		assertTrue(contains(cls, "Web Config: EmptyWebConfig"),
+				"a web config class without a summary should still get a navigation shortcut with its class name");
+	}
+
+	@Test
+	void codeLensClassNameMatchesNavigationTarget() throws Exception {
+		Path filePath = Paths.get(testProject.getLocationUri())
+				.resolve("src/main/java/org/test/other/RestControllerInOtherPackage.java");
+		Editor editor = harness.newEditor(LanguageId.JAVA, new String(Files.readAllBytes(filePath), StandardCharsets.UTF_8), filePath.toUri().toASCIIString());
+
+		List<Command> commands = editor.getCodeLenses("RestControllerInOtherPackage", 1).stream()
+				.map(CodeLens::getCommand)
+				.filter(cmd -> cmd.getTitle().startsWith("Web Config"))
+				.toList();
+
+		// all web config classes of the project apply to this controller, each lens has to name the class it navigates to
+		assertEquals(Set.of("WebConfig", "WebfluxConfig", "WebConfigWithChainedPredicate", "EmptyWebConfig"),
+				commands.stream().map(cmd -> classNameInTitle(cmd)).collect(Collectors.toSet()));
+
+		for (Command command : commands) {
+			ShowDocumentParams params = (ShowDocumentParams) command.getArguments().get(0);
+			assertTrue(params.getUri().endsWith("/" + classNameInTitle(command) + ".java"),
+					"'" + command.getTitle() + "' navigates to " + params.getUri());
+		}
+	}
+
+	@Test
+	void codeLensAbbreviatesPackagesOfWebConfigClassesWithSameName() throws Exception {
+		addWebConfig("src/main/java/org/test/admin/WebConfig.java", "package org.test.admin;");
+
+		assertEquals(Set.of("o.t.v.WebConfig", "o.t.a.WebConfig", "WebfluxConfig", "WebConfigWithChainedPredicate", "EmptyWebConfig"),
+				webConfigNamesOnController());
+	}
+
+	@Test
+	void codeLensShowsFullNameWhenAbbreviatedPackagesAreTheSame() throws Exception {
+		addWebConfig("src/main/java/org/test/admin/WebConfig.java", "package org.test.admin;");
+		addWebConfig("src/main/java/org/test/vendor/WebConfig.java", "package org.test.vendor;");
+
+		assertEquals(Set.of("org.test.versions.WebConfig", "org.test.vendor.WebConfig", "o.t.a.WebConfig",
+				"WebfluxConfig", "WebConfigWithChainedPredicate", "EmptyWebConfig"), webConfigNamesOnController());
+	}
+
+	@Test
+	void codeLensForSameNamedWebConfigInDefaultPackage() throws Exception {
+		addWebConfig("src/main/java/WebConfig.java", "");
+
+		assertEquals(Set.of("o.t.v.WebConfig", "WebConfig", "WebfluxConfig", "WebConfigWithChainedPredicate", "EmptyWebConfig"),
+				webConfigNamesOnController());
+	}
+
+	private void addWebConfig(String path, String packageDeclaration) throws Exception {
+		// only added to the index, not to the project on disc
+		String uri = Paths.get(testProject.getLocationUri()).resolve(path).toUri().toASCIIString();
+		indexer.updateDocument(uri, """
+				%s
+
+				import org.springframework.context.annotation.Configuration;
+				import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
+
+				@Configuration
+				public class WebConfig implements WebMvcConfigurer {
+				}
+				""".formatted(packageDeclaration), "test triggered").get(5, TimeUnit.SECONDS);
+	}
+
+	private Set<String> webConfigNamesOnController() throws Exception {
+		Path filePath = Paths.get(testProject.getLocationUri())
+				.resolve("src/main/java/org/test/other/RestControllerInOtherPackage.java");
+		Editor editor = harness.newEditor(LanguageId.JAVA, Files.readString(filePath), filePath.toUri().toASCIIString());
+
+		return editor.getCodeLenses("RestControllerInOtherPackage", 1).stream()
+				.map(CodeLens::getCommand)
+				.filter(cmd -> cmd.getTitle().startsWith("Web Config"))
+				.map(cmd -> classNameInTitle(cmd))
+				.collect(Collectors.toSet());
+	}
+
+	private String classNameInTitle(Command command) {
+		return command.getTitle().substring("Web Config: ".length()).split(" - ")[0];
 	}
 
 	@Test

@@ -155,6 +155,7 @@ public class WebVersionSupportTest {
     	assertTrue(supportedVersions.contains("1.1"));
     	assertTrue(supportedVersions.contains("1.2"));
     	
+    	assertEquals("org.test.versions.WebConfig", webConfigElement.getClassName());
     	assertEquals("/{version}", webConfigElement.getPathPrefix());
     	
     	assertEquals("org.test.versions.TestApiVersionParser", webConfigElement.getVersionParser());

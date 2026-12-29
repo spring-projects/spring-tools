@@ -65,7 +65,7 @@ public class XmlUiNamespaceUtils {
 	
 	private static final INamespaceDefinition C_NAMESPACE_DEFINITION = new DefaultNamespaceDefinition("c",
 			C_NAMESPACE_URI, null, new DefaultImageAccessor(SpringXmlNamespacesPlugin.PLUGIN_ID,
-					"/icons/full/obj16/constructor_obj.gif"));
+					"/icons/full/obj16/constructor_obj.svg"));
 
 	public static class DefaultImageAccessor extends DisplayThreadImageAccessor {
 

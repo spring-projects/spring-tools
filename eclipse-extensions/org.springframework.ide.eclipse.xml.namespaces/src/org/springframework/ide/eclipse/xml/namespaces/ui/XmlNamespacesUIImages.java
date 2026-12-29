@@ -85,7 +85,7 @@ public class XmlNamespacesUIImages {
 	public static final String IMG_OBJS_BEAN = NAME_PREFIX + "bean_obj.gif";
 	public static final String IMG_OBJS_VIRTUAL_FOLDER = NAME_PREFIX + "virtual_folder_obj.gif";
 	public static final String IMG_OBJS_BEAN_REF = NAME_PREFIX + "beanref_obj.gif";
-	public static final String IMG_OBJS_CONSTRUCTOR = NAME_PREFIX + "constructor_obj.gif";
+	public static final String IMG_OBJS_CONSTRUCTOR = NAME_PREFIX + "constructor_obj.svg";
 	public static final String IMG_OBJS_PROPERTY = NAME_PREFIX + "property_obj.gif";
 	public static final String IMG_OBJS_VALUE = NAME_PREFIX + "value_obj.gif";
 	public static final String IMG_OBJS_COLLECTION = NAME_PREFIX + "collection_obj.gif";
@@ -99,7 +99,7 @@ public class XmlNamespacesUIImages {
     public static final String IMG_OBJS_CONTENT_ASSIST = NAME_PREFIX + "content_assist_separator_obj.gif";
     public static final String IMG_OBJS_PROPERTY_PATH = NAME_PREFIX + "property_path_obj.gif";
 	public static final String IMG_OBJS_SPRING = NAME_PREFIX + "spring_obj.gif";
-	public static final String IMG_OBJS_ERROR = NAME_PREFIX + "error_obj.gif";
+	public static final String IMG_OBJS_ERROR = NAME_PREFIX + "error_obj.svg";
 	public static final String IMG_OBJS_REFERENCE = NAME_PREFIX + "arrow_obj.gif";
 	public static final String IMG_OBJS_NAMESPACE_BEAN = NAME_PREFIX + "namespace_bean_obj.gif";
 	public static final String IMG_OBJS_NAMESPACE_COMPONENT = NAME_PREFIX + "namespace_component_obj.gif";
@@ -172,13 +172,13 @@ public class XmlNamespacesUIImages {
 	public static final ImageDescriptor DESC_OBJS_WARNING = createManaged(OBJECT, IMG_OBJS_WARNING);
 
 	public static final ImageDescriptor DESC_OVR_SPRING = create(OVR, "spring_ovr.gif");
-	public static final ImageDescriptor DESC_OVR_ERROR = create(OVR, "error_ovr.gif");
-	public static final ImageDescriptor DESC_OVR_WARNING = create(OVR, "warning_ovr.gif");
-	public static final ImageDescriptor DESC_OVR_EXTERNAL = create(OVR, "external_ovr.gif");
-	public static final ImageDescriptor DESC_OVR_CHILD = create(OVR, "child_ovr.gif");
+	public static final ImageDescriptor DESC_OVR_ERROR = create(OVR, "error_ovr.svg");
+	public static final ImageDescriptor DESC_OVR_WARNING = create(OVR, "warning_ovr.svg");
+	public static final ImageDescriptor DESC_OVR_EXTERNAL = create(OVR, "external_ovr.svg");
+	public static final ImageDescriptor DESC_OVR_CHILD = create(OVR, "child_ovr.svg");
 	public static final ImageDescriptor DESC_OVR_FACTORY = create(OVR, "factory_ovr.gif");
-	public static final ImageDescriptor DESC_OVR_PROTOTYPE = create(OVR, "prototype_ovr.gif");
-	public static final ImageDescriptor DESC_OVR_ABSTRACT = create(OVR, "abstract_ovr.gif");
+	public static final ImageDescriptor DESC_OVR_PROTOTYPE = create(OVR, "prototype_ovr.svg");
+	public static final ImageDescriptor DESC_OVR_ABSTRACT = create(OVR, "abstract_ovr.svg");
 	public static final ImageDescriptor DESC_OVR_ANNOTATION = create(OVR, "annotation_ovr.gif");
 
 	public static final ImageDescriptor DESC_WIZ_PROJECT = createManaged(WIZBAN, IMG_WIZ_PROJECT);

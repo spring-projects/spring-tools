@@ -69,7 +69,7 @@ public class StsUiImages {
 
 	public static final ImageDescriptor RSS = create(OBJ, "rss.png");
 
-	public static final ImageDescriptor NEW_JAVA_PROJECT = create(OBJ, "new_java_project.gif");
+	public static final ImageDescriptor NEW_JAVA_PROJECT = create(OBJ, "new_java_project.svg");
 
 	// com.springsource.sts.ide.help
 
@@ -77,9 +77,9 @@ public class StsUiImages {
 
 	// tip o' the day icons
 
-	public static final ImageDescriptor TIP_CLOSE = create(OBJ, "close.gif");
+	public static final ImageDescriptor TIP_CLOSE = create(OBJ, "close.svg");
 
-	public static final ImageDescriptor TIP_CLOSE_HOT = create(OBJ, "close_hot.gif");
+	public static final ImageDescriptor TIP_CLOSE_HOT = create(OBJ, "close_hot.svg");
 
 	public static final ImageDescriptor TIP_NEXT = create(OBJ, "next.gif");
 

@@ -29,7 +29,7 @@ public class RestartPluginImages {
 
 	private static void declareImages() {
 		declareRegistryImage(RestartConstants.IMG_RESTART_ICON, ICONS_PATH
-				+ "refresh_tab.png"); //$NON-NLS-1$
+				+ "refresh_tab.svg"); //$NON-NLS-1$
 	}
 
 	private final static void declareRegistryImage(String key, String path) {

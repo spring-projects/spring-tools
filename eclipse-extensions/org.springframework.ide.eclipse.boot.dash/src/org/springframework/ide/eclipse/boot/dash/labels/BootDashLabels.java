@@ -203,11 +203,11 @@ public class BootDashLabels implements Disposable {
 
 	private ImageDescriptor getDecoration(BootDashModel element) {
 		if (element.getRefreshState().isError()) {
-			return BootDashActivator.getImageDescriptor("icons/error_ovr.gif");
+			return BootDashActivator.getImageDescriptor("icons/error_ovr.svg");
 		} else if (element.getRefreshState().isWarning()) {
-			return BootDashActivator.getImageDescriptor("icons/warning_ovr.png");
+			return BootDashActivator.getImageDescriptor("icons/warning_ovr.svg");
 		} else if (element.getRefreshState().isLoading()) {
-			return BootDashActivator.getImageDescriptor("icons/waiting_ovr.gif");
+			return BootDashActivator.getImageDescriptor("icons/waiting_ovr.svg");
 		}
 		return null;
 	}
@@ -216,11 +216,11 @@ public class BootDashLabels implements Disposable {
 		RefreshState refreshState = element.getRefreshState();
 		if (refreshState != null) {
 			if (refreshState.isError()) {
-				return BootDashActivator.getImageDescriptor("icons/error_ovr.gif");
+				return BootDashActivator.getImageDescriptor("icons/error_ovr.svg");
 			} else if (refreshState.isWarning()) {
-				return BootDashActivator.getImageDescriptor("icons/warning_ovr.png");
+				return BootDashActivator.getImageDescriptor("icons/warning_ovr.svg");
 			} else if (refreshState.isLoading()) {
-				return BootDashActivator.getImageDescriptor("icons/waiting_ovr.gif");
+				return BootDashActivator.getImageDescriptor("icons/waiting_ovr.svg");
 			}
 		}
 		return element.getRunStateImageDecoration();

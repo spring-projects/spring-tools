@@ -43,8 +43,7 @@
        <action
              allowLabelUpdate="true"
              class="org.springsource.ide.eclipse.commons.ui.launch.RelaunchProcessPullDownToolbarDelegate"
-             disabledIcon="icons/launch/term_restart_disabled.png"
-             icon="icons/launch/term_restart.png"
+             icon="icons/launch/term_restart.svg"
              id="org.springsource.ide.eclipse.commons.launch.relaunch.action"
              label="Relaunch"
              style="pulldown"
@@ -53,8 +52,7 @@
        <action
              allowLabelUpdate="true"
              class="org.springsource.ide.eclipse.commons.ui.launch.StopProcessPullDownToolbarDelegate"
-             disabledIcon="icons/launch/stop_disabled.gif"
-             icon="icons/launch/stop.gif"
+             icon="icons/launch/stop.svg"
              id="org.springsource.ide.eclipse.commons.launch.stop.action"
              label="Terminate"
              style="pulldown"
@@ -95,12 +93,10 @@
 <extension point="org.eclipse.ui.commandImages">
        <image
           commandId="org.springsource.ide.eclipse.commons.ui.relaunch"
-          icon="icons/launch/term_restart.png"
-          disabledIcon="icons/launch/term_restart_disabled.png"/>
+          icon="icons/launch/term_restart.svg"/>
        <image
           commandId="org.springsource.ide.eclipse.commons.ui.stop"
-          disabledIcon="icons/launch/stop_disabled.gif"
-          icon="icons/launch/stop.gif">
+          icon="icons/launch/stop.svg">
        </image>
 </extension>
 

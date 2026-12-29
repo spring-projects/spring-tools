@@ -21,7 +21,7 @@ public class CloseConsoleAction extends Action {
 	private LanguageServerIOConsole fConsole;
 
 	public CloseConsoleAction(IWorkbenchWindow workbenchWindow, LanguageServerIOConsole fConsole) {
-		super("Close Console", LanguageServerCommonsActivator.getImageDescriptor("icons/rem_co.png"));
+		super("Close Console", LanguageServerCommonsActivator.getImageDescriptor("icons/rem_co.svg"));
 		this.fConsole = fConsole;
 	}
 

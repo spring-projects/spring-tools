@@ -199,8 +199,7 @@ public class BootDashActions {
 		};
 		stopAction.setText("Stop");
 		stopAction.setToolTipText("Stop the process(es) associated with the selected elements");
-		stopAction.setImageDescriptor(BootDashActivator.getImageDescriptor("icons/stop.png"));
-		stopAction.setDisabledImageDescriptor(BootDashActivator.getImageDescriptor("icons/stop_disabled.png"));
+		stopAction.setImageDescriptor(BootDashActivator.getImageDescriptor("icons/stop.svg"));
 
 		RunStateAction pauseAction = new RunStateAction(defaultActionParams(), RunState.PAUSED) {
 			@Override
@@ -220,8 +219,7 @@ public class BootDashActions {
 		};
 		pauseAction.setText("Pause");
 		pauseAction.setToolTipText("Suspend the process(es) associated with the selected elements.");
-		pauseAction.setImageDescriptor(BootDashActivator.getImageDescriptor("icons/suspend.gif"));
-		pauseAction.setDisabledImageDescriptor(BootDashActivator.getImageDescriptor("icons/suspend_disabled.gif"));
+		pauseAction.setImageDescriptor(BootDashActivator.getImageDescriptor("icons/suspend.svg"));
 
 		RunStateAction resumeRunAction = new RunStateAction(defaultActionParams(), RunState.RUNNING) {
 			@Override
@@ -242,8 +240,7 @@ public class BootDashActions {
 		};
 		resumeRunAction.setText("Resume (Running)");
 		resumeRunAction.setToolTipText("Resume previously suspended process(es) associated with the selected elements.");
-		resumeRunAction.setImageDescriptor(BootDashActivator.getImageDescriptor("icons/resume.gif"));
-		resumeRunAction.setDisabledImageDescriptor(BootDashActivator.getImageDescriptor("icons/resumed.gif"));
+		resumeRunAction.setImageDescriptor(BootDashActivator.getImageDescriptor("icons/resume.svg"));
 
 
 		RunStateAction resumeDebugAction = new RunStateAction(defaultActionParams(), RunState.DEBUGGING) {
@@ -265,8 +262,7 @@ public class BootDashActions {
 		};
 		resumeDebugAction.setText("Resume (Debugging)");
 		resumeDebugAction.setToolTipText("Resume previously suspended process(es) associated with the selected elements.");
-		resumeDebugAction.setImageDescriptor(BootDashActivator.getImageDescriptor("icons/resume.gif"));
-		resumeDebugAction.setDisabledImageDescriptor(BootDashActivator.getImageDescriptor("icons/resumed.gif"));
+		resumeDebugAction.setImageDescriptor(BootDashActivator.getImageDescriptor("icons/resume.svg"));
 
 		runStateActions = new RunStateAction[] { restartAction, rebugAction, stopAction, pauseAction, resumeRunAction, resumeDebugAction };
 
@@ -332,8 +328,7 @@ public class BootDashActions {
 			super(params, goalState);
 			setText("(Re)start");
 			setToolTipText("Start or restart the process associated with the selected elements");
-			setImageDescriptor(BootDashActivator.getImageDescriptor("icons/restart.png"));
-			setDisabledImageDescriptor(BootDashActivator.getImageDescriptor("icons/restart_disabled.png"));
+			setImageDescriptor(BootDashActivator.getImageDescriptor("icons/restart.svg"));
 		}
 	}
 

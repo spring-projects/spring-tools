@@ -1,0 +1,254 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+
+<svg
+   width="16"
+   height="16"
+   id="svg2"
+   version="1.1"
+   xmlns:xlink="http://www.w3.org/1999/xlink"
+   xmlns="http://www.w3.org/2000/svg">
+  <defs
+     id="defs4">
+    <linearGradient
+       id="linearGradient8198">
+      <stop
+         style="stop-color:#f8e088;stop-opacity:1"
+         offset="0"
+         id="stop8200" />
+      <stop
+         id="stop8206"
+         offset="0.5"
+         style="stop-color:#f8d880;stop-opacity:1" />
+      <stop
+         style="stop-color:#f8f0d9;stop-opacity:1;"
+         offset="1"
+         id="stop8202" />
+    </linearGradient>
+    <linearGradient
+       id="linearGradient8190">
+      <stop
+         style="stop-color:#a07818;stop-opacity:1;"
+         offset="0"
+         id="stop8192" />
+      <stop
+         style="stop-color:#b89828;stop-opacity:1"
+         offset="1"
+         id="stop8194" />
+    </linearGradient>
+    <linearGradient
+       xlink:href="#linearGradient8190"
+       id="linearGradient8196"
+       x1="5.7773919"
+       y1="1066.6444"
+       x2="5.7773919"
+       y2="1058.6313"
+       gradientUnits="userSpaceOnUse"
+       gradientTransform="translate(10.336754,0)" />
+    <linearGradient
+       xlink:href="#linearGradient8198"
+       id="linearGradient8204"
+       x1="7.2620707"
+       y1="1065.3629"
+       x2="7.2620707"
+       y2="1060.7854"
+       gradientUnits="userSpaceOnUse"
+       gradientTransform="translate(10.336754,0)" />
+    <linearGradient
+       id="linearGradient8190-8">
+      <stop
+         style="stop-color:#a07818;stop-opacity:1;"
+         offset="0"
+         id="stop8192-2" />
+      <stop
+         style="stop-color:#b89828;stop-opacity:1"
+         offset="1"
+         id="stop8194-7" />
+    </linearGradient>
+    <linearGradient
+       gradientTransform="translate(10.336754,1.92e-5)"
+       y2="1062.4445"
+       x2="5.7773919"
+       y1="1068.272"
+       x1="5.7773919"
+       gradientUnits="userSpaceOnUse"
+       id="linearGradient8230"
+       xlink:href="#linearGradient8190-8" />
+    <linearGradient
+       id="linearGradient8303-7">
+      <stop
+         style="stop-color:#ffffff;stop-opacity:1;"
+         offset="0"
+         id="stop8305-5" />
+      <stop
+         id="stop8313-7"
+         offset="0.25"
+         style="stop-color:#ffffff;stop-opacity:0.25" />
+      <stop
+         id="stop8311-9"
+         offset="0.77477288"
+         style="stop-color:#ffffff;stop-opacity:0.251" />
+      <stop
+         style="stop-color:#ffffff;stop-opacity:1"
+         offset="1"
+         id="stop8307-2" />
+    </linearGradient>
+    <linearGradient
+       y2="1066.9878"
+       x2="5.9772525"
+       y1="1055.4524"
+       x1="5.9487009"
+       gradientTransform="translate(10.336754,5.68e-5)"
+       gradientUnits="userSpaceOnUse"
+       id="linearGradient3820"
+       xlink:href="#linearGradient8303-7" />
+    <linearGradient
+       gradientTransform="translate(18.13132,3.22e-5)"
+       y2="1062.4445"
+       x2="5.7773919"
+       y1="1068.272"
+       x1="5.7773919"
+       gradientUnits="userSpaceOnUse"
+       id="linearGradient8230-0"
+       xlink:href="#linearGradient8190-8-2" />
+    <linearGradient
+       id="linearGradient8190-8-2">
+      <stop
+         style="stop-color:#a07818;stop-opacity:1;"
+         offset="0"
+         id="stop8192-2-8" />
+      <stop
+         style="stop-color:#b89828;stop-opacity:1"
+         offset="1"
+         id="stop8194-7-0" />
+    </linearGradient>
+    <linearGradient
+       y2="1066.9878"
+       x2="5.9772525"
+       y1="1055.4524"
+       x1="5.9487009"
+       gradientTransform="translate(18.13132,1.139e-4)"
+       gradientUnits="userSpaceOnUse"
+       id="linearGradient3820-9"
+       xlink:href="#linearGradient8303-7-2" />
+    <linearGradient
+       id="linearGradient8303-7-2">
+      <stop
+         style="stop-color:#ffffff;stop-opacity:1;"
+         offset="0"
+         id="stop8305-5-6" />
+      <stop
+         id="stop8313-7-9"
+         offset="0.25"
+         style="stop-color:#ffffff;stop-opacity:0.25" />
+      <stop
+         id="stop8311-9-7"
+         offset="0.77477288"
+         style="stop-color:#ffffff;stop-opacity:0.251" />
+      <stop
+         style="stop-color:#ffffff;stop-opacity:1"
+         offset="1"
+         id="stop8307-2-3" />
+    </linearGradient>
+    <linearGradient
+       id="linearGradient8198-0">
+      <stop
+         style="stop-color:#f8e088;stop-opacity:1"
+         offset="0"
+         id="stop8200-7" />
+      <stop
+         id="stop8206-6"
+         offset="0.5"
+         style="stop-color:#f8d880;stop-opacity:1" />
+      <stop
+         style="stop-color:#f8f0d9;stop-opacity:1;"
+         offset="1"
+         id="stop8202-9" />
+    </linearGradient>
+    <linearGradient
+       id="linearGradient8190-80">
+      <stop
+         style="stop-color:#a07818;stop-opacity:1;"
+         offset="0"
+         id="stop8192-8" />
+      <stop
+         style="stop-color:#b89828;stop-opacity:1"
+         offset="1"
+         id="stop8194-3" />
+    </linearGradient>
+    <linearGradient
+       y2="1060.7854"
+       x2="7.2620707"
+       y1="1065.3629"
+       x1="7.2620707"
+       gradientTransform="translate(18.13132,1.92e-5)"
+       gradientUnits="userSpaceOnUse"
+       id="linearGradient3881"
+       xlink:href="#linearGradient8198-0" />
+    <linearGradient
+       y2="1058.6313"
+       x2="5.7773919"
+       y1="1066.6444"
+       x1="5.7773919"
+       gradientTransform="translate(18.13132,1.92e-5)"
+       gradientUnits="userSpaceOnUse"
+       id="linearGradient3883"
+       xlink:href="#linearGradient8190-80" />
+  </defs>
+  <g
+     id="layer1"
+     style="display:inline"
+     transform="translate(0,-1036.3622)">
+    <g
+       style="display:inline"
+       id="layer1-0"
+       transform="matrix(0.77393739,0,0,0.77393739,-0.808785,233.54106)">
+      <g
+         transform="translate(-8.2201167,-12.904699)"
+         id="g8159"
+         style="display:inline">
+        <rect
+           style="fill:url(#linearGradient8204);fill-opacity:1;stroke:url(#linearGradient8196);stroke-width:1.29209423000000001;stroke-linecap:round;stroke-linejoin:round;stroke-miterlimit:4;stroke-opacity:1;stroke-dasharray:none;stroke-dashoffset:0"
+           id="rect8188"
+           width="5.2249279"
+           height="12.905286"
+           x="13.762284"
+           y="1054.7385" />
+        <rect
+           style="fill:none;stroke:url(#linearGradient3820);stroke-width:0.93548667;stroke-linecap:round;stroke-linejoin:round;stroke-miterlimit:4;stroke-opacity:1;stroke-dasharray:none;stroke-dashoffset:0;display:inline"
+           id="rect8188-7-4"
+           width="3.3545172"
+           height="10.910031"
+           x="14.69749"
+           y="1055.8076" />
+        <rect
+           style="fill:none;stroke:url(#linearGradient8230);stroke-width:1.29209423000000001;stroke-linecap:round;stroke-linejoin:round;stroke-miterlimit:4;stroke-opacity:1;stroke-dasharray:none;stroke-dashoffset:0;display:inline"
+           id="rect8188-7"
+           width="5.2249279"
+           height="12.933838"
+           x="13.762284"
+           y="1054.7385" />
+        <rect
+           style="fill:url(#linearGradient3881);fill-opacity:1;stroke:url(#linearGradient3883);stroke-width:1.29209423;stroke-linecap:round;stroke-linejoin:round;stroke-miterlimit:4;stroke-opacity:1;stroke-dasharray:none;stroke-dashoffset:0;display:inline"
+           id="rect8188-75"
+           width="5.2249279"
+           height="12.905286"
+           x="21.556849"
+           y="1054.7385" />
+        <rect
+           style="fill:none;stroke:url(#linearGradient3820-9);stroke-width:0.93548667;stroke-linecap:round;stroke-linejoin:round;stroke-miterlimit:4;stroke-opacity:1;stroke-dasharray:none;stroke-dashoffset:0;display:inline"
+           id="rect8188-7-4-2"
+           width="3.3545172"
+           height="10.910031"
+           x="22.492056"
+           y="1055.8076" />
+        <rect
+           style="fill:none;stroke:url(#linearGradient8230-0);stroke-width:1.29209423;stroke-linecap:round;stroke-linejoin:round;stroke-miterlimit:4;stroke-opacity:1;stroke-dasharray:none;stroke-dashoffset:0;display:inline"
+           id="rect8188-7-9"
+           width="5.2249279"
+           height="12.933839"
+           x="21.556849"
+           y="1054.7385" />
+      </g>
+    </g>
+  </g>
+</svg>

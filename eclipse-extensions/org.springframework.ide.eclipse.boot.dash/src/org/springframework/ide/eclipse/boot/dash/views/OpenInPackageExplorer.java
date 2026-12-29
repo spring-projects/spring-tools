@@ -24,8 +24,7 @@ public class OpenInPackageExplorer extends AbstractBootDashElementsAction {
 		super(params);
 		this.setText("Open In Package Explorer");
 		this.setToolTipText("Open In Package Explorer");
-		this.setImageDescriptor(BootDashActivator.getImageDescriptor("icons/package.png"));
-		this.setDisabledImageDescriptor(BootDashActivator.getImageDescriptor("icons/package.png"));
+		this.setImageDescriptor(BootDashActivator.getImageDescriptor("icons/package.svg"));
 	}
 
 	@Override

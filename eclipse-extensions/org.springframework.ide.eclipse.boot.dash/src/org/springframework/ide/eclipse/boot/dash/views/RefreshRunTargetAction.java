@@ -23,7 +23,7 @@ public class RefreshRunTargetAction extends AbstractBootDashModelAction {
 		super(section, ui);
 		this.setText("Refresh");
 		this.setToolTipText("Manually refresh contents of the section");
-		this.setImageDescriptor(BootDashActivator.getImageDescriptor("icons/refresh.png"));
+		this.setImageDescriptor(BootDashActivator.getImageDescriptor("icons/refresh.svg"));
 	}
 
 	@Override

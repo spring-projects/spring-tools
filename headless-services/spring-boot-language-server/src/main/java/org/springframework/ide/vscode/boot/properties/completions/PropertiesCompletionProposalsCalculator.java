@@ -283,6 +283,8 @@ public class PropertiesCompletionProposalsCalculator {
 			Collection<StsValueHint> valueCompletions = getValueHints(index, typeUtil, query, propertyName, caseMode);
 			if (valueCompletions != null && !valueCompletions.isEmpty()) {
 				ArrayList<ICompletionProposal> proposals = new ArrayList<ICompletionProposal>();
+				// the same for all hints, of which there can be tens of thousands (e.g. logger names)
+				String valueTypeName = typeUtil.niceTypeName(valueType);
 				for (StsValueHint hint : valueCompletions) {
 					String valueCandidate = hint.getValue();
 					double score = FuzzyMatcher.matchScore(query, valueCandidate);
@@ -290,7 +292,6 @@ public class PropertiesCompletionProposalsCalculator {
 						DocumentEdits edits = new DocumentEdits(doc, false);
 						edits.delete(startOfValue, offset);
 						edits.insert(offset, valueCandidate);
-						String valueTypeName = typeUtil.niceTypeName(getValueType(index, typeUtil, propertyName));
 						proposals.add(completionFactory.valueProposal(valueCandidate, query, valueTypeName,
 								score, edits, ValueHintHoverInfo.create(hint))
 						// new ValueProposal(startOfValue, valuePrefix,

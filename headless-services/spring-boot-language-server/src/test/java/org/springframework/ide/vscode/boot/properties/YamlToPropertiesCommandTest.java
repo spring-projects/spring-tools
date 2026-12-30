@@ -196,6 +196,74 @@ public class YamlToPropertiesCommandTest {
 		);
 	}
 
+	@Test void emptyValues() throws Exception {
+		assertConversion("""
+				spring:
+				  datasource:
+				    password:
+				    username: ~
+				    url: ''
+				    name: test
+				""",
+				"""
+				spring.datasource.password=
+				spring.datasource.username=
+				spring.datasource.url=
+				spring.datasource.name=test
+				""",
+				true);
+	}
+
+	@Test void emptyValueInList() throws Exception {
+		assertConversion("""
+				some:
+				  property:
+				  - first
+				  -
+				  - third
+				""",
+				"""
+				some.property[0]=first
+				some.property[1]=
+				some.property[2]=third
+				""",
+				true);
+	}
+
+	@Test void emptyList() throws Exception {
+		assertConversion("""
+				some:
+				  list: []
+				  nested:
+				  - []
+				  thing: blah
+				""",
+				"""
+				some.list=
+				some.nested[0]=
+				some.thing=blah
+				""",
+				true);
+	}
+
+	@Test void datesAreKeptAsWritten() throws Exception {
+		assertConversion("""
+				some:
+				  date: 2026-12-29
+				  time: 2026-12-29T10:15:30Z
+				  dates:
+				  - 2026-12-30
+				  2026-12-31: blah
+				""",
+				"""
+				some.date=2026-12-29
+				some.time=2026-12-29T10\\:15\\:30Z
+				some.dates[0]=2026-12-30
+				some.2026-12-31=blah
+				""",
+				true);
+	}
+
 	@Test void lineComment() throws Exception {
 		assertConversion("""
 				some:

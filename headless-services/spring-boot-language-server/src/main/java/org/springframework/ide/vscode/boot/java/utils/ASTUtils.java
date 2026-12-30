@@ -911,7 +911,7 @@ public class ASTUtils {
 		}
 	}
 
-	private static boolean isAutowired(Collection<Annotation> annotations) {
+	public static boolean isAutowired(Collection<Annotation> annotations) {
 		for (Annotation annotation : annotations) {
 			ITypeBinding binding = annotation.resolveTypeBinding();
 			String qualifiedName = binding != null ? binding.getQualifiedName() : null;

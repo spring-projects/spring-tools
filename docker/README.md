@@ -10,6 +10,9 @@ this repository in an isolated environment. Start it with `../docker-claude.sh` 
   the checkout that is mounted at `/workspace`, not the rest of your machine.
 - **Login:** The Claude Code login, settings and history live in the named volume `sts4-claude-config`, shared by
   all checkouts and git worktrees. Run `/login` once, or set `ANTHROPIC_API_KEY`.
+- **Personal agents and skills:** The host's `~/.claude/agents` and `~/.claude/skills` are mounted read-only at
+  `/claude-config/agents` and `/claude-config/skills`, so your personal definitions work in every container. The host's
+  login and history are not shared. Edit the files on the host, not in the container.
 - **Maven:** Your host's `~/.m2/repository` is mounted read-only and offered as an extra repository
   (`docker-maven-settings.xml`). Artifacts are cached in a container-local write area (volume `<checkout>_maven-repo`,
   one per checkout or worktree), so builds never modify your host repository and snapshot builds of different

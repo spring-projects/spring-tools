@@ -16,6 +16,11 @@ services:
       - ${GIT_COMMON_DIR:-../.git}:${GIT_COMMON_DIR:-/workspace/.git}
       # Claude Code login, settings and history; run /login once inside the container.
       - claude-config:/claude-config
+      # Personal agents and skills from the host's ~/.claude (read-only), so they are available in
+      # every container. Only these two folders are shared, not the host's login or history.
+      # docker-claude.sh creates the host folders if they are missing.
+      - ${HOME}/.claude/agents:/claude-config/agents:ro
+      - ${HOME}/.claude/skills:/claude-config/skills:ro
       # Container-local ~/.m2; the host's local repository is offered read-only as an extra
       # repository via docker-maven-settings.xml, so Maven writes never reach the host.
       - maven-repo:/home/claude/.m2

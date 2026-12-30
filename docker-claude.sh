@@ -35,6 +35,10 @@ compose=(docker compose -f docker/docker-compose.yaml)
 # so compose does not create it. No-op if it already exists.
 docker volume create sts4-claude-config >/dev/null
 
+# Personal agents/skills from the host are bind-mounted read-only (see docker-compose.yaml). Create the
+# folders up front so docker does not create them as root-owned directories.
+mkdir -p "$HOME/.claude/agents" "$HOME/.claude/skills"
+
 if [ "${1:-}" = "--rebuild" ]; then
   shift
   "${compose[@]}" build --pull --no-cache

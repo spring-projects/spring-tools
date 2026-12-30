@@ -3,6 +3,18 @@ set -e -x
 
 workdir=$(pwd)
 
+# Usage: ./build.sh [pre-release] [skip-tests]
+pre_release=false
+maven_args=""
+for arg in "$@"
+do
+  case "$arg" in
+    pre-release) pre_release=true ;;
+    skip-tests|--skip-tests|no-tests|--no-tests) maven_args="-DskipTests=true" ;;
+    *) echo "Unknown option: $arg (supported: pre-release, skip-tests)" >&2; exit 1 ;;
+  esac
+done
+
 # Build jdt.ls
 # cd ${HOME}/git/eclipse.jdt.ls
 # jdt_ls_repo=$(pwd)
@@ -23,10 +35,10 @@ workdir=$(pwd)
 
 # Build spring boot ls
 cd $workdir
-./scripts/preinstall.sh
+./scripts/preinstall.sh $maven_args
 npm install
 rm -fr *.vsix
-if [ "$1" = "pre-release" ]
+if [ "$pre_release" = true ]
 then
   npm run vsce-pre-release-package
 else

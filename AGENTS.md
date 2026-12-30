@@ -148,3 +148,4 @@ Prefer JDT-based quick fixes in new code; OpenRewrite recipes remain in `commons
 - Add EPL headers and `@author` to new Java classes. Every changed source file must include the current year in its copyright statement.
 - Run `./nohttp.sh` to enforce HTTPS in source URLs.
 - Use a one-line commit subject referencing `GH-XXXX` and omit co-authored trailers. Follow the commit requirements in [CONTRIBUTING.adoc](CONTRIBUTING.adoc).
+- Sign off commits

@@ -1,5 +1,5 @@
 /*******************************************************************************
- * Copyright (c) 2018, 2023 Pivotal, Inc.
+ * Copyright (c) 2018, 2026 Pivotal, Inc.
  * All rights reserved. This program and the accompanying materials
  * are made available under the terms of the Eclipse Public License v1.0
  * which accompanies this distribution, and is available at
@@ -378,7 +378,11 @@ public class JavaData {
 			data.setFqName(resolveFQName(type, annotation.getElementName()));
 
 			for (IMemberValuePair pair : annotation.getMemberValuePairs()) {
-				pairs.put(pair.getMemberName(), pair.getValue().toString());
+				Object value = pair.getValue();
+				// JDT reports null for member values it cannot resolve (e.g. a constant concatenation)
+				if (value != null) {
+					pairs.put(pair.getMemberName(), value.toString());
+				}
 			}
 		} catch (JavaModelException e) {
 			logger.log(e);

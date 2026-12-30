@@ -20,6 +20,10 @@
 		<lsp4xml.version>0.24.0</lsp4xml.version>
 		<spring-ai.version>2.1.1</spring-ai.version>
 		<jmolecules.version>2026.0.0</jmolecules.version>
+		<skipTests>false</skipTests>
+		<!-- building all the test projects up front only pays off when all the tests run, see the profiles below -->
+		<test-projects.prebuild.skip>${skipTests}</test-projects.prebuild.skip>
+		<test-projects.build-id>${maven.build.timestamp}</test-projects.build-id>
 	</properties>
 
 	<repositories>
@@ -320,6 +324,31 @@
 
 	<profiles>
 		<profile>
+			<id>no-test-projects-prebuild-for-selected-tests</id>
+			<activation>
+				<property>
+					<name>test</name>
+				</property>
+			</activation>
+			<properties>
+				<test-projects.prebuild.skip>true</test-projects.prebuild.skip>
+			</properties>
+		</profile>
+
+		<profile>
+			<id>no-test-projects-prebuild-without-test-classes</id>
+			<activation>
+				<property>
+					<name>maven.test.skip</name>
+					<value>true</value>
+				</property>
+			</activation>
+			<properties>
+				<test-projects.prebuild.skip>true</test-projects.prebuild.skip>
+			</properties>
+		</profile>
+
+		<profile>
 			<id>tools-jar-profile</id>
 			<activation>
 				<file>
@@ -499,7 +528,37 @@
 						<exclude>test-projects/**</exclude>
 					</excludes>
 					<argLine>-javaagent:${org.mockito:mockito-core:jar} -Dorg.eclipse.jdt.disable_JRT_cache=true -Djdk.util.zip.disableZip64ExtraFieldValidation=true</argLine>
+					<systemPropertyVariables>
+						<!-- tells the tests which of the test projects have been built by this very build -->
+						<test-projects.build-id>${test-projects.build-id}</test-projects.build-id>
+					</systemPropertyVariables>
 				</configuration>
+			</plugin>
+			<!-- Build the test projects in parallel, instead of one by one while the tests are running -->
+			<plugin>
+				<groupId>org.codehaus.mojo</groupId>
+				<artifactId>exec-maven-plugin</artifactId>
+				<version>3.8.0</version>
+				<executions>
+					<execution>
+						<?m2e ignore?>
+						<id>prebuild-test-projects</id>
+						<phase>process-test-classes</phase>
+						<goals>
+							<goal>java</goal>
+						</goals>
+						<configuration>
+							<skip>${test-projects.prebuild.skip}</skip>
+							<classpathScope>test</classpathScope>
+							<mainClass>org.springframework.ide.vscode.project.harness.TestProjectsPrebuild</mainClass>
+							<arguments>
+								<argument>${project.build.testOutputDirectory}/test-projects</argument>
+								<argument>${project.build.testOutputDirectory}/prebuilt-test-projects.txt</argument>
+								<argument>${test-projects.build-id}</argument>
+							</arguments>
+						</configuration>
+					</execution>
+				</executions>
 			</plugin>
 
 		</plugins>

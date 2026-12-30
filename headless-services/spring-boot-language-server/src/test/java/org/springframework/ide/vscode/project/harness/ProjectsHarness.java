@@ -56,11 +56,11 @@ public class ProjectsHarness {
 	
 	public static final Function<File, Gav> GAV_SUPPLIER = f -> {
 		if ("pom.xml".equals(f.getName())) {
-			return MavenCore.getDefault().computeGav(f);
+			return CachingMavenCore.INSTANCE.computeGav(f);
 		} else if (f.isDirectory()) {
 			File pom = new File(f, "pom.xml");
 			if (pom.exists()) {
-				return MavenCore.getDefault().computeGav(pom);
+				return CachingMavenCore.INSTANCE.computeGav(pom);
 			}
 		}
 		return null;
@@ -135,7 +135,7 @@ public class ProjectsHarness {
 			if (build) {
 				MavenBuilder.newBuilder(testProjectPath).clean().pack()/*.javadoc()*/.skipTests().execute();
 			}
-			return MavenJavaProject.create(fileObserver, MavenCore.getDefault(),
+			return MavenJavaProject.create(fileObserver, CachingMavenCore.INSTANCE,
 					testProjectPath.resolve(MavenCore.POM_XML).toFile(), (uri, cpe) -> JavaDocProviders.createFor(cpe));
 		default:
 			throw new IllegalStateException("Bug!!! Missing case");
@@ -145,7 +145,7 @@ public class ProjectsHarness {
 	private IJavaProject project(ProjectType type, String name, boolean build) throws Exception {
 		return cache.get(type + "/" + name, () -> {
 			Path testProjectPath = getProjectPath(name);
-			return createProject(type, testProjectPath, build);
+			return createProject(type, testProjectPath, build && !TestProjectsPrebuild.isPrebuilt(testProjectPath));
 		});
 	}
 

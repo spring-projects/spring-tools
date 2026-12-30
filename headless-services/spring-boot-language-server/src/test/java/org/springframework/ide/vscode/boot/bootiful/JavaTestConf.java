@@ -30,10 +30,10 @@ import org.springframework.ide.vscode.commons.languageserver.java.CompositeJavaP
 import org.springframework.ide.vscode.commons.languageserver.java.CompositeProjectOvserver;
 import org.springframework.ide.vscode.commons.languageserver.java.JavadocService;
 import org.springframework.ide.vscode.commons.languageserver.util.SimpleLanguageServer;
-import org.springframework.ide.vscode.commons.maven.MavenCore;
 import org.springframework.ide.vscode.commons.maven.java.MavenProjectCache;
 import org.springframework.ide.vscode.commons.maven.java.MavenProjectFinder;
 import org.springframework.ide.vscode.commons.protocol.java.Classpath.CPE;
+import org.springframework.ide.vscode.project.harness.CachingMavenCore;
 
 @Configuration
 public class JavaTestConf {
@@ -43,7 +43,7 @@ public class JavaTestConf {
 
 		JavadocService javadocService = (uri, cpe) -> JavaDocProviders.createFor(cpe);
 
-		MavenProjectCache mavenProjectCache = new MavenProjectCache(server, MavenCore.getDefault(), Paths.get(IJavaProject.PROJECT_CACHE_FOLDER), javadocService);
+		MavenProjectCache mavenProjectCache = new MavenProjectCache(server, CachingMavenCore.INSTANCE, Paths.get(IJavaProject.PROJECT_CACHE_FOLDER), javadocService);
 		javaProjectFinder.addJavaProjectFinder(new MavenProjectFinder(mavenProjectCache));
 
 		GradleProjectCache gradleProjectCache = new GradleProjectCache(server, GradleCore.getDefault(), Paths.get(IJavaProject.PROJECT_CACHE_FOLDER), javadocService);

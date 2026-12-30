@@ -34,7 +34,6 @@ import org.springframework.ide.vscode.commons.languageserver.java.CompositeJavaP
 import org.springframework.ide.vscode.commons.languageserver.java.CompositeProjectOvserver;
 import org.springframework.ide.vscode.commons.languageserver.java.JavaProjectFinder;
 import org.springframework.ide.vscode.commons.languageserver.util.SimpleLanguageServer;
-import org.springframework.ide.vscode.commons.maven.MavenCore;
 import org.springframework.ide.vscode.commons.maven.java.MavenProjectCache;
 import org.springframework.ide.vscode.commons.maven.java.MavenProjectFinder;
 import org.springframework.ide.vscode.commons.protocol.java.Classpath;
@@ -167,7 +166,7 @@ public class BootLanguageServerHarness extends LanguageServerHarness {
 	public static BootLanguageServerParams createTestDefault(SimpleLanguageServer server, ValueProviderRegistry valueProviders) {
 		// Initialize project finders, project caches and project observers
 		CompositeJavaProjectFinder javaProjectFinder = new CompositeJavaProjectFinder();
-		MavenProjectCache mavenProjectCache = new MavenProjectCache(server, MavenCore.getDefault(), null, (uri, cpe) -> JavaDocProviders.createFor(cpe));
+		MavenProjectCache mavenProjectCache = new MavenProjectCache(server, CachingMavenCore.INSTANCE, null, (uri, cpe) -> JavaDocProviders.createFor(cpe));
 		mavenProjectCache.setAlwaysFireEventOnFileChanged(true);
 		javaProjectFinder.addJavaProjectFinder(new MavenProjectFinder(mavenProjectCache));
 

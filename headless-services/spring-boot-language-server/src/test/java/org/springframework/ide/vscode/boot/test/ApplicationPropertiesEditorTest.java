@@ -1940,7 +1940,7 @@ public class ApplicationPropertiesEditorTest extends AbstractPropsEditorTest {
     void testClasspathResourceCompletion() throws Exception {
         CachingValueProvider.TIMEOUT = Duration.ofSeconds(20);
 
-        useProject(projects.mavenProject("empty-boot-1.3.0-app", WITH_EMPTY_APPLICATION_YML));
+        useProject(projects.mavenProject("empty-boot-1.3.0-app", false, WITH_EMPTY_APPLICATION_YML));
 
         data("my.nice.resource", "org.springframework.core.io.Resource", null, "A very nice resource.");
         data("my.nice.list", "java.util.List<org.springframework.core.io.Resource>", null, "A nice list of resources.");

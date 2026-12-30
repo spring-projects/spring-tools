@@ -1,0 +1,15 @@
+{
+    // Use IntelliSense to learn about possible attributes.
+    // Hover to view descriptions of existing attributes.
+    // For more information, visit: https://go.microsoft.com/fwlink/?linkid=830387
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "type": "java",
+            "name": "BootLanguageServerBootApp",
+            "request": "launch",
+            "mainClass": "org.springframework.ide.vscode.boot.app.BootLanguageServerBootApp",
+            "vmArgs": "-Xmx2048m -XX:+UseStringDeduplication -Dlanguageserver.standalone=true -Dstandalone-startup=true -Dsts.lsp.client=vscode -Dspring.config.location=file:./src/main/resources/application.properties"
+        }
+    ]
+}

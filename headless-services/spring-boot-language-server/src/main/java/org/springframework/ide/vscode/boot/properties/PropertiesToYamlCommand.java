@@ -1,5 +1,5 @@
 /*******************************************************************************
- * Copyright (c) 2024 Broadcom, Inc.
+ * Copyright (c) 2024, 2026 Broadcom, Inc.
  * All rights reserved. This program and the accompanying materials
  * are made available under the terms of the Eclipse Public License v1.0
  * which accompanies this distribution, and is available at
@@ -25,6 +25,7 @@ import java.util.List;
 import java.util.Properties;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import org.eclipse.lsp4j.ApplyWorkspaceEditParams;
@@ -47,6 +48,8 @@ public class PropertiesToYamlCommand {
 	static final String CMD_PROPS_TO_YAML = "sts/boot/props-to-yaml";
 	
 	private static final Pattern COMMENT = Pattern.compile("(?m)^\\s*(\\#|\\!)");
+	private static final Pattern DOCUMENT_SEPARATOR = Pattern.compile("[#!]---[ \\t\\f]*");
+	private static final Pattern LINE_CONTINUATION = Pattern.compile("(?<!\\\\)(\\\\\\\\)*\\\\\\z");
 	
 	private final SimpleLanguageServer server;
 	
@@ -95,18 +98,24 @@ public class PropertiesToYamlCommand {
 		List<String> errors = new ArrayList<>();
 		List<String> warnings = new ArrayList<>();
 			
-		if (hasComments(propsContent)) {
+		List<String> documents = splitDocuments(propsContent);
+		if (documents.stream().anyMatch(PropertiesToYamlCommand::hasComments)) {
 			warnings.add("The yaml file had comments which are lost in the refactoring!");
 		}
 		
-		Multimap<String, String> properties = load(new StringReader(propsContent));
-		PropertiesToYamlConverter converter = new PropertiesToYamlConverter(properties);
+		List<String> yamlDocuments = new ArrayList<>();
+		for (String document : documents) {
+			PropertiesToYamlConverter converter = new PropertiesToYamlConverter(load(new StringReader(document)));
+			errors.addAll(converter.getErrors());
+			warnings.addAll(converter.getWarnings());
+			if (!converter.getYaml().isEmpty()) {
+				yamlDocuments.add(converter.getYaml());
+			}
+		}
 		
 		StringBuilder yamlContent = new StringBuilder();
-		errors.addAll(converter.getErrors());
-		warnings.addAll(converter.getWarnings());
 		YamlToPropertiesCommand.addReportHeaderComment(yamlContent, errors, warnings);
-		yamlContent.append(converter.getYaml());
+		yamlContent.append(String.join("---\n", yamlDocuments));
 		
 		return replace ? YamlToPropertiesCommand.createReplaceFileWorkspaceEdit(propsUri, yamlUri, doc, yamlContent.toString()) : YamlToPropertiesCommand.createNewFileWorkspaceEdit(yamlUri, yamlContent.toString());
 	}
@@ -127,6 +136,45 @@ public class PropertiesToYamlCommand {
 		return map;
 	}
 	
+	/**
+	 * Splits the content at the <code>#---</code> and <code>!---</code> separators, which are not part of the result.
+	 * As in Spring Boot, a separator starts at the beginning of the line, and it is an ordinary comment if the line
+	 * before is a comment with the same prefix or if a comment follows before the next property.
+	 */
+	private static List<String> splitDocuments(String propsContent) {
+		List<StringBuilder> documents = new ArrayList<>();
+		StringBuilder document = new StringBuilder();
+		boolean hasProperties = false;
+		boolean continuation = false;
+		String lastCommentPrefix = null;
+		for (String line : propsContent.lines().toList()) {
+			Matcher comment = COMMENT.matcher(line);
+			if (!continuation && comment.lookingAt()) {
+				String prefix = comment.group(1);
+				if (DOCUMENT_SEPARATOR.matcher(line).matches() && !prefix.equals(lastCommentPrefix)) {
+					if (hasProperties) {
+						documents.add(document);
+						document = new StringBuilder();
+						hasProperties = false;
+					}
+					continue;
+				}
+				if (!hasProperties && !documents.isEmpty()) {
+					document = documents.removeLast().append(document);
+					hasProperties = true;
+				}
+				lastCommentPrefix = prefix;
+			} else {
+				hasProperties |= !line.isBlank();
+				continuation = LINE_CONTINUATION.matcher(line).find();
+				lastCommentPrefix = null;
+			}
+			document.append(line).append('\n');
+		}
+		documents.add(document);
+		return documents.stream().map(StringBuilder::toString).toList();
+	}
+
 	private static boolean hasComments(String propsContent) {
 		return COMMENT.matcher(propsContent).find();
 	}

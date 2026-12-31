@@ -204,16 +204,21 @@ class YamlToPropertiesCommand {
 			if (!errors.isEmpty()) {
 				content.append("# Errors:\n");
 				for (String e : errors) {
-					content.append("# - %s\n".formatted(e));
+					content.append("# - %s\n".formatted(toComment(e)));
 				}
 			}
 			if (!warnings.isEmpty()) {
 				content.append("# Warnings:\n");
 				for (String w : warnings) {
-					content.append("# - %s\n".formatted(w));
+					content.append("# - %s\n".formatted(toComment(w)));
 				}
 			}
 		}
+	}
+
+	private static String toComment(String message) {
+		// Messages quote property values, which can have line breaks
+		return message.replaceAll("\\R", "\n#   ");
 	}
 
 }

@@ -1,5 +1,5 @@
 /*******************************************************************************
- * Copyright (c) 2024 Broadcom, Inc.
+ * Copyright (c) 2024, 2026 Broadcom, Inc.
  * All rights reserved. This program and the accompanying materials
  * are made available under the terms of the Eclipse Public License v1.0
  * which accompanies this distribution, and is available at
@@ -14,7 +14,9 @@ import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Map.Entry;
+import java.util.TreeMap;
 import java.util.stream.Collectors;
 
 import org.eclipse.core.runtime.Assert;
@@ -46,7 +48,7 @@ class PropertiesToYamlConverter {
 	class YamlBuilder {
 		final YamlPath path;
 		final List<Object> scalars = new ArrayList<>();
-		final LinkedTreeMap<Integer, YamlBuilder> listItems = new LinkedTreeMap<>();
+		final TreeMap<Integer, YamlBuilder> listItems = new TreeMap<>();
 		final LinkedTreeMap<String, YamlBuilder> mapEntries = new LinkedTreeMap<>();
 
 		public YamlBuilder(YamlPath path) {
@@ -91,7 +93,7 @@ class PropertiesToYamlConverter {
 			return value;
 		}
 
-		private <T> YamlBuilder getSubBuilder(LinkedTreeMap<T, YamlBuilder> subBuilders, YamlPathSegment segment, T key) {
+		private <T> YamlBuilder getSubBuilder(Map<T, YamlBuilder> subBuilders, YamlPathSegment segment, T key) {
 			YamlBuilder existing = subBuilders.get(key);
 			if (existing == null) {
 				subBuilders.put(key, existing = new YamlBuilder(path.append(segment)));

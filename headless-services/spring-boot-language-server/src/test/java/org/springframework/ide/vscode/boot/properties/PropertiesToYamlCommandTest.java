@@ -18,6 +18,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.util.List;
+import java.util.Map;
 
 import org.eclipse.lsp4j.Command;
 import org.eclipse.lsp4j.ShowDocumentResult;
@@ -34,6 +35,7 @@ import org.springframework.ide.vscode.commons.languageserver.java.JavaProjectFin
 import org.springframework.ide.vscode.languageserver.testharness.LanguageServerHarness;
 import org.springframework.ide.vscode.project.harness.ProjectsHarness;
 import org.springframework.test.context.junit.jupiter.SpringExtension;
+import org.yaml.snakeyaml.Yaml;
 
 @ExtendWith(SpringExtension.class)
 @BootLanguageServerTest
@@ -306,6 +308,184 @@ public class PropertiesToYamlCommandTest {
 				"  thing: vvvv\n" +
 				"  other:\n" +
 				"    thing: blah\n",
+				true
+		);
+	}
+
+	@Test void multipleDocsConversion() throws Exception {
+		assertConversion("""
+				server.port=8080
+				#---
+				spring.config.activate.on-profile=prod
+				server.port=80
+				!---
+				spring.config.activate.on-profile=test
+				server.port=0
+				""",
+				"""
+				server:
+				  port: 8080
+				---
+				spring:
+				  config:
+				    activate:
+				      on-profile: prod
+				server:
+				  port: 80
+				---
+				spring:
+				  config:
+				    activate:
+				      on-profile: test
+				server:
+				  port: 0
+				""",
+				true
+		);
+	}
+
+	@Test void multipleDocsConvertedBack() throws Exception {
+		String propsContent = """
+				server.port=8080
+				#---
+				server.port=80
+				spring.config.activate.on-profile=prod
+				""";
+		assertConversion(propsContent, """
+				server:
+				  port: 8080
+				---
+				server:
+				  port: 80
+				spring:
+				  config:
+				    activate:
+				      on-profile: prod
+				""",
+				true
+		);
+
+		Path yamlFilePath = directory.toPath().resolve("src/main/resources/application" + FILENAME_SUFFIX + ".yml");
+		Path propsFilePath = directory.toPath().resolve("src/main/resources/application" + FILENAME_SUFFIX + ".properties");
+		Command cmd = new Command();
+		cmd.setCommand(YamlToPropertiesCommand.CMD_YAML_TO_PROPS);
+		cmd.setArguments(List.of(yamlFilePath.toUri().toASCIIString(), propsFilePath.toUri().toASCIIString(), true));
+		cmd.setTitle("Convert .yaml to .properties");
+		harness.perform(cmd);
+
+		assertThat(Files.readString(propsFilePath)).isEqualTo(propsContent);
+	}
+
+	@Test void docSeparatorWithTrailingWhitespace() throws Exception {
+		assertConversion(
+				"my.hello=one\n" +
+				"#--- \t\n" +
+				"my.hello=two\n"
+				, // == >
+				"my:\n" +
+				"  hello: one\n" +
+				"---\n" +
+				"my:\n" +
+				"  hello: two\n",
+				true
+		);
+	}
+
+	@Test void emptyDocsAreSkipped() throws Exception {
+		assertConversion(
+				"#---\n" +
+				"my.hello=one\n" +
+				"#---\n" +
+				"\n" +
+				"#---\n" +
+				"my.hello=two\n" +
+				"#---\n"
+				, // == >
+				"my:\n" +
+				"  hello: one\n" +
+				"---\n" +
+				"my:\n" +
+				"  hello: two\n",
+				true
+		);
+	}
+
+	@Test void notDocSeparators() throws Exception {
+		assertConversion(
+				"my.a=1\n" +
+				" #---\n" +
+				"my.b=2\n" +
+				"#----\n" +
+				"my.c=3\n" +
+				"# Comment before\n" +
+				"#---\n" +
+				"my.d=4\n" +
+				"#---\n" +
+				"# Comment after\n" +
+				"my.e=5\\\n" +
+				"#---\n" +
+				"my.f=6\n"
+				, // == >
+				"# Conversion to YAML from Properties formar report\n" +
+				"# Warnings:\n" +
+				"# - The yaml file had comments which are lost in the refactoring!\n" +
+				"my:\n" +
+				"  a: 1\n" +
+				"  b: 2\n" +
+				"  c: 3\n" +
+				"  d: 4\n" +
+				"  e: 5#---\n" +
+				"  f: 6\n",
+				true
+		);
+	}
+
+	@Test void lineBreaksInReportedValues() throws Exception {
+		assertConversion(
+				"my.a=one\\nONE\n" +
+				"my.a=two\n" +
+				"#---\n" +
+				"my.a=first\\r\\nsecond\\u0085third\\u2028fourth\n" +
+				"my.a.b=c\n"
+				, // == >
+				"# Conversion to YAML from Properties formar report\n" +
+				"# Errors:\n" +
+				"# - Direct assignment 'my.a=first\n" +
+				"#   second\n" +
+				"#   third\n" +
+				"#   fourth' can not be combined with sub-property assignment 'my.a.b...'. Direct assignment is dropped!\n" +
+				"# Warnings:\n" +
+				"# - Multiple values [one\n" +
+				"#   ONE, two] assigned to 'my.a'. Values are merged into a yaml sequence node.\n" +
+				"my:\n" +
+				"  a:\n" +
+				"  - |-\n" +
+				"    one\n" +
+				"    ONE\n" +
+				"  - two\n" +
+				"---\n" +
+				"my:\n" +
+				"  a:\n" +
+				"    b: c\n",
+				true
+		);
+
+		Path yamlFilePath = directory.toPath().resolve("src/main/resources/application" + FILENAME_SUFFIX + ".yml");
+		assertThat(new Yaml().loadAll(Files.readString(yamlFilePath))).containsExactly(
+				Map.of("my", Map.of("a", List.of("one\nONE", "two"))),
+				Map.of("my", Map.of("a", Map.of("b", "c")))
+		);
+	}
+
+	@Test void listItemsOutOfOrder() throws Exception {
+		assertConversion(
+				"some.thing[1]=second\n" +
+				"some.thing[0]=first\n"
+				, // == >
+				"some:\n" +
+				"  thing:\n" +
+				"  - first\n" +
+				"  - second\n",
 				true
 		);
 	}

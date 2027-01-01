@@ -25,6 +25,7 @@ import java.util.Properties;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
+import java.util.regex.Pattern;
 
 import org.eclipse.lsp4j.AnnotatedTextEdit;
 import org.eclipse.lsp4j.ApplyWorkspaceEditParams;
@@ -44,11 +45,16 @@ import org.springframework.ide.vscode.commons.util.BadLocationException;
 import org.springframework.ide.vscode.commons.util.text.LanguageId;
 import org.springframework.ide.vscode.commons.util.text.LazyTextDocument;
 import org.springframework.ide.vscode.commons.util.text.TextDocument;
+import org.yaml.snakeyaml.DumperOptions;
 import org.yaml.snakeyaml.LoaderOptions;
 import org.yaml.snakeyaml.Yaml;
 import org.yaml.snakeyaml.comments.CommentType;
+import org.yaml.snakeyaml.constructor.SafeConstructor;
 import org.yaml.snakeyaml.events.CommentEvent;
 import org.yaml.snakeyaml.events.Event;
+import org.yaml.snakeyaml.nodes.Tag;
+import org.yaml.snakeyaml.representer.Representer;
+import org.yaml.snakeyaml.resolver.Resolver;
 
 import com.google.gson.JsonElement;
 
@@ -110,7 +116,7 @@ class YamlToPropertiesCommand {
 		}
 			
 		StringBuilder propsContent = new StringBuilder();
-		for (Object d : new Yaml().loadAll(new StringReader(yamlContent))) {
+		for (Object d : createYaml().loadAll(new StringReader(yamlContent))) {
 			if (d instanceof Map) {
 				// Add doc divider if not empty
 				@SuppressWarnings("unchecked")
@@ -142,6 +148,26 @@ class YamlToPropertiesCommand {
 	}
 
 	
+	private static Yaml createYaml() {
+		LoaderOptions loaderOptions = new LoaderOptions();
+		DumperOptions dumperOptions = new DumperOptions();
+		return new Yaml(new SafeConstructor(loaderOptions), new Representer(dumperOptions), dumperOptions, loaderOptions, new NoTimestampResolver());
+	}
+
+	/**
+	 * Keeps dates without an explicit tag as they are written in the file, the same as Spring Boot does when it loads YAML.
+	 */
+	private static class NoTimestampResolver extends Resolver {
+
+		@Override
+		public void addImplicitResolver(Tag tag, Pattern regexp, String first, int limit) {
+			if (tag != Tag.TIMESTAMP) {
+				super.addImplicitResolver(tag, regexp, first, limit);
+			}
+		}
+
+	}
+
 	private static boolean hasComments(String yamlContent) {
 		LoaderOptions loaderOptions = new LoaderOptions();
 		loaderOptions.setProcessComments(true);

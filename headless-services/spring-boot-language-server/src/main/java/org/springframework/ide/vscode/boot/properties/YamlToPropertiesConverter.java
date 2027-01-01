@@ -1,5 +1,5 @@
 /*******************************************************************************
- * Copyright (c) 2024 Broadcom, Inc.
+ * Copyright (c) 2024, 2026 Broadcom, Inc.
  * All rights reserved. This program and the accompanying materials
  * are made available under the terms of the Eclipse Public License v1.0
  * which accompanies this distribution, and is available at
@@ -53,6 +53,9 @@ class YamlToPropertiesConverter {
 	}
 
 	private void readPropertiesFromYamlList(List<?> l, String prefix) {
+		if (l.isEmpty()) {
+			properties.put(prefix, "");
+		}
 		for (int i = 0; i < l.size(); i++) {
 			readProperties(l.get(i), "%s[%d]".formatted(prefix, i));
 		}
@@ -65,7 +68,7 @@ class YamlToPropertiesConverter {
 		} else if ( o instanceof List) {
 			readPropertiesFromYamlList((List<?>) o, prefix);
 		} else {
-			properties.put(prefix, o.toString());
+			properties.put(prefix, o == null ? "" : o.toString());
 		}
 	}
 
